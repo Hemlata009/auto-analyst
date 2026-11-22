@@ -3,7 +3,7 @@ name: Operations / support tickets
 short: Operations
 detect_columns: ["^ticket_?id$", "opened_at", "resolved_at", "^csat$", "^priority$"]
 blank_tokens: {"na": true, "n/a": true}
-zero_is_blank: true
+zero_is_blank: ["^csat$"]
 duplicate_key: ["^ticket_?id$"]
 duplicate_default: key
 keep_default: last

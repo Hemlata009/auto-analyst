@@ -11,7 +11,8 @@ from .packs import Pack, never_fill_columns
 from .profile import Profile
 from .types import Choice, OptionGroup, RowFilter, RuleSpec, RunConfig, recommended_value
 
-_SAFE_BLANKS = {"na", "n/a", "null", "none", "-", "?", "(not set)"}
+# Pre-ticked blank tokens. "none" is not here: "None" is often a real answer (no discount, no plan).
+_SAFE_BLANKS = {"na", "n/a", "null", "-", "?", "(not set)"}
 _SIMPLE_NAME = re.compile(r"^[a-z0-9_]+$")
 _ACTION_LABEL = {"mark": "Mark those rows", "remove": "Remove those rows",
                  "blank": "Blank the value", "ignore": "Ignore this rule"}
@@ -101,7 +102,7 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
     if found or any(c.blank_pct > 0 for c in cols.values()):
         def rec(tok: str) -> bool:
             if tok == "0" and pack.zero_is_blank:
-                return True
+                return bool(_match(pack.zero_is_blank, names))
             return pack.blank_tokens.get(tok, tok in _SAFE_BLANKS)
         ch = [_c("empty", "Empty cells", rec=True)]
         ch += [_c(t, f'"{t}"', f"{found[t]:,} cells", rec(t)) for t in sorted(found)]

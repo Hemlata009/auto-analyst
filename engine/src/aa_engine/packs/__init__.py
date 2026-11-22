@@ -20,7 +20,12 @@ class Pack(BaseModel):
     short: str
     detect_columns: list[str] = []
     blank_tokens: dict[str, bool] = {}
-    zero_is_blank: bool = False
+    # Column-name patterns where "0" means "no value" (ops: csat 0 = not rated). Empty = nowhere.
+    zero_is_blank: list[str] = []
+    # Optional: limit a blank token to columns matching these patterns, e.g. {"-": ["^tax$"]}.
+    blank_token_columns: dict[str, list[str]] = {}
+    # Date columns whose times the time-zone choice moves (patterns); empty = every date column.
+    time_columns: list[str] = []
     duplicate_key: list[str] | None = None
     duplicate_default: Literal["exact", "key"] = "exact"
     duplicate_window_seconds: int | None = None
@@ -55,6 +60,17 @@ def load_pack(pack_id: str) -> Pack:
     if pack_id not in PACK_ORDER:
         raise KeyError(f"Unknown pack: {pack_id}")
     return _with_defaults(_yaml(pack_id))
+
+
+def blank_token_scope(pack: Pack, token: str) -> list[str] | None:
+    """Column patterns a blank token is limited to, or None for "every column"."""
+    key = token.strip().lower()
+    scoped = {k.strip().lower(): v for k, v in pack.blank_token_columns.items()}
+    if key in scoped:
+        return scoped[key]
+    if key == "0" and pack.zero_is_blank:
+        return pack.zero_is_blank
+    return None
 
 
 def never_fill_columns(pack: Pack, names, roles: dict[str, str] | None = None) -> set[str]:

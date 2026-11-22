@@ -51,6 +51,7 @@ def apply_blank_tokens(df, tokens: list[str], columns: list[str] | None = None):
             continue
         done.add(key)
         total = 0
+        where: list[str] = []
         for c in cols:
             s = out[c].astype(object)
             hit = s.fillna("").astype(str).str.strip().str.lower() == key
@@ -59,8 +60,10 @@ def apply_blank_tokens(df, tokens: list[str], columns: list[str] | None = None):
                 s[hit] = ""
                 out[c] = s
                 total += n
+                where.append(str(c))
         if total:
-            changes.append(_change("fix", f'Treated {total} cells written "{tok}" as blank'))
+            place = f" in {', '.join(where)}" if columns is not None and len(where) <= 3 else ""
+            changes.append(_change("fix", f'Treated {total} cells written "{tok}" as blank{place}'))
     return out, changes
 
 

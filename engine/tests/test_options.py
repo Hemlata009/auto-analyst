@@ -100,3 +100,10 @@ def test_generic_pack_never_guesses_money(tmp_path):   # I1
 def test_churn_fee_lookup_still_offered_but_no_guess(samples, tmp_path):   # I1
     g = next(g for g in _cfg_with_blanks(samples, tmp_path, "churn", "monthly_fee") if g.key == "num:monthly_fee")
     assert [c.value for c in g.choices] == ["lookup", "review", "keep", "drop"] and recommended_value(g) == "lookup"
+
+
+def test_none_is_not_ticked_as_blank():   # I9: "None" can be a real category
+    import pandas as pd
+    df = pd.DataFrame({"discount": ["None", "Festive", "None", "Coupon"] * 3, "x": ["na", "1", "2", "3"] * 3})
+    g = next(g for g in build_options(profile_table(df), load_pack("generic"), df) if g.key == "blanks")
+    assert "none" not in recommended_value(g) and "na" in recommended_value(g)

@@ -25,7 +25,7 @@ import pandas as pd
 from . import clean, rules as rules_mod, tidy
 from .load import join_tables, load_table
 from .options import _key_columns
-from .packs import load_pack, never_fill_columns
+from .packs import blank_token_scope, load_pack, never_fill_columns
 from .parsing import parse_number_series
 from .profile import Profile
 from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
@@ -140,8 +140,8 @@ class _Run:
                                           text=f'Read {n} cells written "-" as 0 (a dash means zero here)')])
         elif ch.get("dashzero") == "blank" and "-" not in tokens:
             tokens.append("-")
-        if tokens:
-            df, c = clean.apply_blank_tokens(df, tokens)
+        for tok in dict.fromkeys(tokens):
+            df, c = clean.apply_blank_tokens(df, [tok], self._token_columns(df, tok))
             self.log("clean", c)
 
         # Order matters: tidy spaces first so "Pune " and "Pune" are one value for copies, fills and
@@ -240,6 +240,16 @@ class _Run:
             df, c = tidy.exclude_rows(df, [f])
             self.log("shape", c)
         return df.reset_index(drop=True)
+
+    def _token_columns(self, df: pd.DataFrame, tok: str) -> list[str] | None:
+        """Where a blank token applies: the pack's column patterns if it limits the token; otherwise
+        every column, except that "0" never blanks number columns (zero is usually a real number)."""
+        scope = blank_token_scope(self.pack, tok)
+        if scope is not None:
+            return [c for c in df.columns if any(re.search(p, str(c).lower()) for p in scope)]
+        if tok.strip() == "0":
+            return [c for c in df.columns if self.cfg.roles.get(c) not in ("number", "measure")]
+        return None
 
     def spelling(self, df: pd.DataFrame) -> pd.DataFrame:
         """Apply only the merges saved in the settings (never worked out again here)."""

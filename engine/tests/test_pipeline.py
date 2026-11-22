@@ -175,3 +175,26 @@ def test_exclusion_changes_make_cleaning_stale(samples):   # I2: exclusions run 
     old = default_config(prof, pack); new = old.model_copy(deep=True)
     new.choices["exclude"] = []
     assert stale_stages(old, new, build_options(prof, pack)) == {"clean", "rules", "shape"}
+
+
+def test_ops_zero_is_blank_only_in_csat(tmp_path):   # I9
+    p = tmp_path / "t.csv"
+    p.write_text("ticket_id,opened_at,resolved_at,csat,priority,reopened\n"
+                 + "".join(f"T{i},2026-08-0{1 + i % 9} 10:00,2026-08-0{1 + i % 9} 12:00,{i % 6},Low,{i % 3}\n"
+                           for i in range(30)), encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("ops"), df)
+    assert "0" in cfg.choices["blanks"]
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.df["csat"].isna().sum() == 5 and (r.df["reopened"] == 0).sum() == 10
+
+
+def test_zero_token_never_blanks_number_columns_unless_pack_says(tmp_path):   # I9
+    p = tmp_path / "x.csv"
+    p.write_text("item,qty,region\n" + "".join(f"I{i},{i % 4},{'0' if i % 5 == 0 else 'North'}\n"
+                                              for i in range(20)), encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.choices["blanks"] = ["empty", "0"]
+    r = run_pipeline([p], cfg, TODAY)
+    assert (r.df["qty"] == 0).sum() == 5 and (r.df["region"] == "").sum() == 4
