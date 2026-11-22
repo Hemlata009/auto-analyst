@@ -77,3 +77,23 @@ def test_format_dates():
     df = pd.DataFrame({"d": pd.to_datetime(["2026-05-04"])})
     assert format_dates_for_export(df, "dmy").loc[0, "d"] == "04/05/2026"
     assert format_dates_for_export(df, "long").loc[0, "d"] == "4 May 2026"
+
+
+def test_add_calculated_reads_currency_text_and_counts_unreadable():
+    df = pd.DataFrame({"a": ["₹1,250", "oops", ""], "b": ["2", "3", "4"]})
+    out, ch = add_calculated(df, "s", "a", "add", "b")
+    assert out.loc[0, "s"] == 1252.0 and pd.isna(out.loc[1, "s"])
+    assert "1 values could not be read as numbers" in ch[0].text
+
+
+def test_days_between_text_dates_counts_unreadable():
+    df = pd.DataFrame({"a": ["01/01/2026", "bad"], "b": ["11/01/2026", "11/01/2026"]})
+    out, ch = add_calculated(df, "gap", "a", "days_between", "b")
+    assert out.loc[0, "gap"] == 10.0 and pd.isna(out.loc[1, "gap"])
+    assert "could not be read as dates" in ch[0].text
+
+
+def test_convert_timezone_accepts_tz_aware_z_strings():
+    df = pd.DataFrame({"t": ["2026-10-14T18:45:00Z"]})
+    out, _ = convert_timezone(df, ["t"], "UTC", "Asia/Kolkata")
+    assert out.loc[0, "t"] == pd.Timestamp("2026-10-15 00:15:00")

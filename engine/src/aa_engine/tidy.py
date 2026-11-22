@@ -66,7 +66,9 @@ def convert_timezone(df: pd.DataFrame, columns: list[str], from_tz: str, to_tz: 
     changes = []
     for col in columns:
         s = pd.to_datetime(out[col])
-        out[col] = s.dt.tz_localize(from_tz).dt.tz_convert(to_tz).dt.tz_localize(None)
+        if s.dt.tz is None:
+            s = s.dt.tz_localize(from_tz)
+        out[col] = s.dt.tz_convert(to_tz).dt.tz_localize(None)
         changes.append(Change(stage="shape", kind="fix", column=col,
                               text=f"Moved times in {col} from {from_tz} to {to_tz}, so dates near midnight may shift a day."))
     return out, changes
@@ -127,10 +129,22 @@ def add_calculated(df: pd.DataFrame, name: str, left: str, op: Literal["add", "s
     out = df.copy()
     extra = ""
     if op == "days_between":
-        res = (pd.to_datetime(out[right]) - pd.to_datetime(out[left])).dt.days.astype("float64")
+        def _dates(s):
+            if pd.api.types.is_datetime64_any_dtype(s):
+                return s, 0
+            return parse_date_series(s)
+        a, bad_a = _dates(out[left])
+        b, bad_b = _dates(out[right])
+        res = (b - a).dt.days.astype("float64")
+        bad = bad_a + bad_b
+        if bad:
+            extra += f" {bad} values could not be read as dates, so those rows are blank."
     else:
-        a = pd.to_numeric(out[left], errors="coerce").astype("float64")
-        b = pd.to_numeric(out[right], errors="coerce").astype("float64")
+        a, bad_a = _to_numbers(out[left])
+        b, bad_b = _to_numbers(out[right])
+        bad = bad_a + bad_b
+        if bad:
+            extra += f" {bad} values could not be read as numbers, so those rows are blank."
         if op == "add":
             res = a + b
         elif op == "sub":
@@ -142,7 +156,7 @@ def add_calculated(df: pd.DataFrame, name: str, left: str, op: Literal["add", "s
             res = a / b.where(~zero)
             z = int(zero.sum())
             if z:
-                extra = f" {z} rows had a zero in {right}, so the result was left blank."
+                extra += f" {z} rows had a zero in {right}, so the result was left blank."
     out[name] = res
     return out, [Change(stage="shape", kind="fix", column=name,
                         text=f"Added a new column {name} calculated from {left} and {right} ({op.replace('_', ' ')}).{extra}")]
