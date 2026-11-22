@@ -35,3 +35,7 @@
 ## Next steps
 1. User answers the totals-vs-rates question.
 2. Approve the design doc, then write the implementation plan.
+
+## Follow-up: question 1 re-explained (user still unclear)
+Re-explained with a school-marks example: an average can fall when no class got worse, only because more
+students are in the weaker class. Proposed default: the app handles this properly (option b) unless the user objects.
