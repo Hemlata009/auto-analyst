@@ -149,7 +149,7 @@ Each stage: choices (default in **bold**). Every stage writes to the change log.
 11. **Dashboard and insights:** KPI tiles, key charts, 3–7 key insights in plain
     English, change-log summary, downloads.
 
-## 11. Added after the senior analyst review (2026-11-23)
+## 8.1 Added after the senior analyst review (2026-11-23)
 
 Full list, reasons and the edge-case test list: `docs/requirements-review.md`. Prototype v2 shows all of these.
 
