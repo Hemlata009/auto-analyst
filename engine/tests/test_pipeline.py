@@ -93,3 +93,20 @@ def test_skipped_choices_do_not_crash_pipeline(tmp_path):
     r = run_pipeline([p], cfg, TODAY)
     assert len(r.skipped) == 2 and r.rows_out == 2
     assert "Skipped 'Blank numbers' for zzz: column not found" in r.skipped
+
+
+def test_exclusion_sees_raw_emails_then_emails_are_masked(tmp_path):
+    from aa_engine.types import RowFilter
+    p = tmp_path / "s.csv"
+    p.write_text("respondent_id,email,score\n1,a@gmail.com,5\n2,boss@ourstore.in,6\n3,c@yahoo.com,7\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.roles["email"] = "personal"
+    cfg.choices["pii"] = "mask"
+    cfg.exclude = [RowFilter(key="staff", label="Staff", column="email", op="contains", value="@ourstore.in")]
+    cfg.choices["exclude"] = ["staff"]
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.rows_out == 2 and r.rows_in - r.rows_out == 1
+    assert all("****" in e and "gmail" in e or "****" in e for e in r.df["email"])
+    assert not any("ourstore" in e for e in r.df["email"])
+    assert any(c.stage == "columns" for c in r.changes["columns"])

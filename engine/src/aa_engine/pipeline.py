@@ -1,4 +1,4 @@
-"""Pipeline: load -> columns -> clean -> rules -> shape, driven only by a RunConfig and today's date.
+"""Pipeline: load -> clean -> rules -> shape (hiding personal columns is the last step, logged under "columns"), driven only by a RunConfig and today's date.
 
 Same files + same settings + same `today` always give the same table and the same change log.
 A choice that points at a column the file does not have is skipped and listed in `RunResult.skipped`
@@ -285,6 +285,9 @@ class _Run:
                 continue
             self.log("shape", c)
 
+        # Personal details are hidden last, so exclusion filters and rules see the real values.
+        df = self.columns(df)
+
         if ch.get("names") == "clean":
             df, c, _ = tidy.simple_names(df)
             self.log("shape", c)
@@ -294,7 +297,6 @@ class _Run:
 def run_pipeline(files: list[Path], config: RunConfig, today: date) -> RunResult:
     run = _Run(config, today)
     df, rows_in = run.load([Path(f) for f in files])
-    df = run.columns(df)
     df = run.clean(df)
     df = run.rules(df)
     df = run.shape(df)
