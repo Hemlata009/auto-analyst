@@ -24,3 +24,4 @@
 | 2026-11-23 | Build split into 6 plans; Plan 1 = engine foundation (10 tasks, test-first) | [build plan](discussions/2026-11-23_build-plan-engine.md) |
 | 2026-11-23 | Plan 1 paused: InsightFlow already has a built engine for the same idea; user to decide merge/reuse/separate | [insightflow overlap](discussions/2026-11-23_insightflow-overlap.md) |
 | 2026-11-23 | Keep Auto Analyst separate from InsightFlow; build our own engine (Plan 1 resumes) | [insightflow overlap](discussions/2026-11-23_insightflow-overlap.md) |
+| 2026-11-23 | Library-first: use existing libraries (clevercsv, price-parser, pyjanitor, pandera, …); own code only for gaps | [libraries](discussions/2026-11-23_use-existing-libraries.md) |
