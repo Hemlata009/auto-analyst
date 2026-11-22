@@ -19,6 +19,7 @@ dependencies = [
   "PyYAML",
   "price-parser",
   "pandera",
+  "pyjanitor",
 ]
 
 [project.optional-dependencies]
