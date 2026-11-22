@@ -13,7 +13,7 @@ import pandas as pd
 from rapidfuzz import fuzz
 from sklearn.impute import KNNImputer
 
-from .parsing import parse_number_series
+from .parsing import parse_date_series, parse_number_series
 from .types import Change
 
 
@@ -64,8 +64,45 @@ def apply_blank_tokens(df, tokens: list[str], columns: list[str] | None = None):
     return out, changes
 
 
+def _window_copies(df: pd.DataFrame, key: list[str], keep: str, within_seconds: int) -> pd.Series:
+    """True for rows that are copies: same non-time key values and the time within `within_seconds`
+    of the row that is kept. The time column is the key column that reads as dates."""
+    time_col = None
+    for c in key:
+        parsed, _ = parse_date_series(df[c])
+        if parsed.notna().any() and parsed.notna().sum() >= 0.9 * max(int((~_blank_mask(df[c])).sum()), 1):
+            time_col, times = c, parsed
+            break
+    if time_col is None:
+        raise ValueError("Can't find copies within a few seconds: none of the key columns holds dates or times.")
+    others = [c for c in key if c != time_col]
+    drop = pd.Series(False, index=df.index)
+    nat = times.isna()
+    if nat.any():  # unreadable times can only match exactly
+        drop[nat] = df.loc[nat].duplicated(subset=key, keep=keep)
+    frame = df.loc[~nat, others].copy() if others else pd.DataFrame(index=df.index[~nat])
+    frame["__t"] = times[~nat]
+    if others:
+        codes = frame[others].astype(str).agg("".join, axis=1)  # one text key per row, no groupby quirks
+        groups = [list(ix) for ix in codes.groupby(codes, sort=False).groups.values()]
+    else:
+        groups = [list(frame.index)]
+    for idx in groups:
+        part = frame.loc[idx, "__t"].sort_values(kind="stable")
+        order = list(part.index)[::-1] if keep == "last" else list(part.index)
+        anchor = None
+        for i in order:
+            t = part[i]
+            if anchor is not None and abs((t - anchor).total_seconds()) <= within_seconds:
+                drop[i] = True
+            else:
+                anchor = t
+    return drop
+
+
 def remove_duplicates(df, mode: Literal["exact", "key", "keep"],
-                      key: list[str] | None = None, keep: Literal["first", "last"] = "first"):
+                      key: list[str] | None = None, keep: Literal["first", "last"] = "first",
+                      within_seconds: int | None = None):
     if mode == "keep":
         return df.copy(), [_change("keep", "Kept all rows, including any repeats")]
     subset = key if mode == "key" else None
@@ -75,9 +112,14 @@ def remove_duplicates(df, mode: Literal["exact", "key", "keep"],
         for c in key:
             if c not in df.columns:
                 raise ValueError(f"Can't find copies by {c}: that column is not in the data.")
-    out = df.drop_duplicates(subset=subset, keep=keep).copy()
+    if mode == "key" and within_seconds is not None:
+        out = df[~_window_copies(df, key, keep, within_seconds)].copy()
+    else:
+        out = df.drop_duplicates(subset=subset, keep=keep).copy()
     n = len(df) - len(out)
     what = ("rows with the same " + ", ".join(key)) if mode == "key" else "rows that were exact copies"
+    if mode == "key" and within_seconds is not None:
+        what += f" (times up to {within_seconds} seconds apart count as the same)"
     text = f"Removed {n} {what}, keeping the {keep} one" if n else f"Found no {what}"
     return out, [_change("drop" if n else "keep", text, rows_removed=n)]
 

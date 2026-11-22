@@ -156,3 +156,14 @@ def test_duplicates_key_errors_are_plain():
         remove_duplicates(df, "key", key=None)
     with pytest.raises(ValueError):
         remove_duplicates(df, "key", key=[])
+
+
+def test_duplicates_by_key_within_seconds():
+    df = pd.DataFrame({"user": ["U1", "U1", "U1", "U2", "U1"],
+                       "ts": ["2026-10-01 10:00:00", "2026-10-01 10:00:01", "2026-10-01 10:00:09",
+                              "2026-10-01 10:00:01", "2026-10-01 10:00:09"],
+                       "id": ["a", "b", "c", "d", "e"]})
+    out, ch = remove_duplicates(df, "key", key=["user", "ts"], within_seconds=2)
+    assert list(out["id"]) == ["a", "c", "d"] and ch[0].rows_removed == 2
+    out, ch = remove_duplicates(df, "key", key=["user", "ts"], keep="last", within_seconds=2)
+    assert list(out["id"]) == ["b", "d", "e"]

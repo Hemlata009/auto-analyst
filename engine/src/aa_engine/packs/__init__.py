@@ -23,6 +23,7 @@ class Pack(BaseModel):
     zero_is_blank: bool = False
     duplicate_key: list[str] | None = None
     duplicate_default: Literal["exact", "key"] = "exact"
+    duplicate_window_seconds: int | None = None
     keep_default: Literal["first", "last"] = "first"
     blank_means_active: dict[str, str] = {}
     never_fill: list[str] = []

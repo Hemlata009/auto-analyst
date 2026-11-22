@@ -5,6 +5,7 @@ detect_columns: ["^user_?id$", "^event_?(id|name)$", "timestamp", "^(utm_)?sourc
 blank_tokens: {"(not set)": true, "(direct)": false, "-": true}
 duplicate_key: ["^user_?id$", "^(timestamp(_utc)?|event_?name)$"]
 duplicate_default: key
+duplicate_window_seconds: 2
 timezone_from: UTC
 exclude_suggestions:
   - {key: test_utm, label: "Test campaigns", column: campaign, op: contains, value: "test"}
