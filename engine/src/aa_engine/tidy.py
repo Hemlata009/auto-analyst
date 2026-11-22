@@ -7,7 +7,7 @@ import pandas as pd
 
 import janitor  # noqa: F401  (registers clean_names on DataFrame)
 
-from aa_engine.parsing import parse_date_series, parse_number_series
+from aa_engine.parsing import count_time_offsets, parse_date_series, parse_number_series
 from aa_engine.types import Change, Role, RowFilter
 
 _NUMBER_ROLES = {"number", "measure"}
@@ -52,10 +52,14 @@ def apply_types(df: pd.DataFrame, roles: dict[str, Role], dayfirst: bool = True)
                 text += f" {bad} values in {col} could not be read as numbers and were left blank."
             changes.append(Change(stage="shape", kind="fix", column=col, text=text))
         elif role == "date":
+            offsets = count_time_offsets(out[col])
             out[col], bad = parse_date_series(out[col], dayfirst=dayfirst)
             text = f"Read {col} as dates."
             if bad:
                 text += f" {bad} values in {col} could not be read as dates and were left blank."
+            if offsets:
+                text += (" 1 time had a time-zone offset; kept its local time." if offsets == 1 else
+                         f" {offsets} times had a time-zone offset; kept their local time.")
             changes.append(Change(stage="shape", kind="fix", column=col, text=text))
     return out, changes
 
