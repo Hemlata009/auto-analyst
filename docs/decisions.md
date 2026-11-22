@@ -10,3 +10,4 @@
 | 2026-11-23 | Goal step: typed sentence (AI) + lists fallback | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
 | 2026-11-23 | Output: on-screen dashboard + downloads; accounts later | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
 | 2026-11-23 | Build approach B (Next.js + FastAPI + Python engine), engine first; add Streamlit UI later | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Build a throwaway clickable UI prototype before approving the design | [ui prototype](discussions/2026-11-23_ui-prototype.md) |

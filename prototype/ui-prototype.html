@@ -1,0 +1,545 @@
+<title>Auto Analyst Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: app shell. Left step rail (top chips on phones), main work area, "what changed" panel beside the choices. */
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --sunk: #eceff1; --line: #d9dfe3;
+  --fg: #1b2328; --muted: #5d6b74; --accent: #0e6e6a; --accent-soft: #dcefed; --on-accent: #ffffff;
+  --warn: #b26a00; --warn-soft: #fbeed8; --bad: #b4372b; --bad-soft: #f8e1de; --good: #2f7d3a; --good-soft: #e1f1e3;
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12171a; --surface: #1a2125; --sunk: #222b30; --line: #2f3a40;
+  --fg: #e6ecef; --muted: #98a6ae; --accent: #4fc1b9; --accent-soft: #173a38; --on-accent: #0b1a19;
+  --warn: #e9a640; --warn-soft: #3a2c14; --bad: #ef7a6c; --bad-soft: #3d1f1b; --good: #74c37f; --good-soft: #1b3320;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12171a; --surface: #1a2125; --sunk: #222b30; --line: #2f3a40;
+  --fg: #e6ecef; --muted: #98a6ae; --accent: #4fc1b9; --accent-soft: #173a38; --on-accent: #0b1a19;
+  --warn: #e9a640; --warn-soft: #3a2c14; --bad: #ef7a6c; --bad-soft: #3d1f1b; --good: #74c37f; --good-soft: #1b3320;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; } h3 { font-size: 0.98rem; }
+p { margin: 0; }
+.mono, .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand { font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
+.brand-mark svg { display: block; }
+.proto-badge { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.topbar .spacer { flex: 1; }
+.filechip { font-size: 13px; color: var(--muted); }
+
+.shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+.rail { background: var(--surface); border-right: 1px solid var(--line); padding: 18px 12px; }
+.rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rail button { width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 9px 10px;
+  display: flex; align-items: center; gap: 10px; color: var(--fg); }
+.rail button:hover { background: var(--sunk); }
+.rail button[aria-current="step"] { background: var(--accent-soft); font-weight: 600; }
+.dot { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center;
+  font-size: 11px; font-family: var(--font-data); color: var(--muted); background: var(--surface); }
+.done .dot { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+[aria-current="step"] .dot { border-color: var(--accent); color: var(--accent); }
+.rail .changed { margin-left: auto; font-size: 11px; color: var(--warn); font-weight: 600; }
+.rail-note { margin-top: 18px; font-size: 12.5px; color: var(--muted); padding: 0 10px; }
+
+main { padding-block: 24px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); min-width: 0; }
+.page { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.page-head { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.lede { color: var(--muted); max-width: 68ch; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; min-width: 0; }
+.work { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* option groups */
+.opt { display: flex; flex-direction: column; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.opt:last-child { border-bottom: 0; padding-bottom: 0; }
+.opt-label { font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.opt-label small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 7px 12px; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.choice:hover { border-color: var(--muted); }
+.choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.choice[disabled] { opacity: .45; cursor: not-allowed; }
+.rec { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 700; }
+.help { font-size: 13.5px; color: var(--muted); display: flex; gap: 6px; }
+.help::before { content: "i"; flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--muted); font-size: 11px; display: grid; place-items: center; font-family: var(--font-data); margin-top: 1px; }
+
+/* change log */
+.log h2 { margin-bottom: 4px; }
+.log ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.log li { display: flex; gap: 10px; font-size: 14px; align-items: flex-start; }
+.log li .tag { flex: none; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; margin-top: 1px; min-width: 62px; text-align: center; }
+.tag.fix { background: var(--accent-soft); color: var(--accent); }
+.tag.flag { background: var(--warn-soft); color: var(--warn); }
+.tag.drop { background: var(--bad-soft); color: var(--bad); }
+.tag.keep { background: var(--sunk); color: var(--muted); }
+.tag.find { background: var(--good-soft); color: var(--good); }
+.counter { font-size: 13px; color: var(--muted); }
+
+/* footer nav */
+.nav { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.btn { border-radius: 8px; padding: 10px 18px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); font-weight: 600; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.link { border: 0; background: none; color: var(--accent); padding-inline: 4px; }
+
+/* upload */
+.drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 22px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--sunk); }
+.drop label { cursor: pointer; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.fact { padding: 12px; border-radius: 8px; background: var(--sunk); display: flex; flex-direction: column; gap: 2px; }
+.fact .num { font-size: 1.35rem; font-weight: 500; }
+.fact span:last-child { font-size: 13px; color: var(--muted); }
+.fact.warn .num { color: var(--warn); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+td.mono { font-size: 12.5px; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--sunk); color: var(--muted); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* goal */
+.goalbox { display: flex; flex-direction: column; gap: 10px; }
+textarea { width: 100%; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); resize: vertical; min-height: 64px; }
+.examples { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); align-items: center; }
+.examples button { border: 1px solid var(--line); background: var(--sunk); color: var(--fg); border-radius: 99px; padding: 4px 10px; font-size: 13px; }
+.understood { border: 1.5px solid var(--accent); border-radius: var(--r); padding: 16px; background: var(--accent-soft); display: flex; flex-direction: column; gap: 10px; }
+.understood dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.understood dt { color: var(--muted); font-size: 13.5px; }
+.understood dd { margin: 0; font-weight: 600; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.mode { text-align: left; border: 1.5px solid var(--line); border-radius: var(--r); padding: 14px; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 4px; }
+.mode[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.mode span { font-size: 13.5px; color: var(--muted); }
+select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.lists label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
+
+/* charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.chart h3 { margin-bottom: 2px; }
+.chart p.sub { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+svg.c { width: 100%; height: auto; display: block; overflow: visible; }
+svg.c text { fill: var(--muted); font-family: var(--font-data); font-size: 11px; }
+svg.c .lbl { fill: var(--fg); font-family: var(--font-body); font-size: 12px; }
+svg.c .grid { stroke: var(--line); stroke-width: 1; }
+svg.c .line { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+svg.c .area { fill: var(--accent); opacity: .12; }
+svg.c .pt { fill: var(--accent); }
+svg.c .pt.hot { fill: var(--bad); }
+svg.c .bar { fill: var(--accent); }
+svg.c .bar.neg { fill: var(--bad); }
+svg.c .bar.soft { fill: var(--accent); opacity: .35; }
+.findings { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 18px; }
+
+/* dashboard */
+.banner { padding: 12px 14px; border-radius: 8px; background: var(--accent-soft); font-size: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.kpi .k { font-size: 13px; color: var(--muted); }
+.kpi .v { font-family: var(--font-data); font-size: 1.6rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.delta { font-size: 13px; font-weight: 600; display: inline-flex; gap: 4px; align-items: center; }
+.delta.down { color: var(--bad); } .delta.up { color: var(--good); }
+.insights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: ins; }
+.insights li { display: flex; gap: 12px; align-items: flex-start; }
+.insights li::before { counter-increment: ins; content: counter(ins); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12.5px; display: grid; place-items: center; font-family: var(--font-data); }
+.insights .likely { font-size: 11.5px; color: var(--warn); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-left: 6px; }
+.todo { border-left: 3px solid var(--good); padding: 10px 14px; background: var(--good-soft); border-radius: 0 8px 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.dl { text-align: left; border: 1.5px solid var(--line); border-radius: 8px; padding: 12px; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 2px; }
+.dl:hover { border-color: var(--accent); }
+.dl b { font-size: 14px; } .dl span { font-size: 12.5px; color: var(--muted); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.two { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; }
+  .rail { border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 0; overflow-x: auto; }
+  .rail ol { flex-direction: row; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .rail button { white-space: nowrap; }
+  .rail-note { display: none; }
+  .work, .two { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) { .page { animation: rise .25s ease-out; } @keyframes rise { from { transform: translateY(6px); } to { transform: none; } } }
+</style>
+
+<header class="topbar">
+  <div class="brand"><span class="brand-mark"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 11 L5 7 L8 9 L12 3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Auto Analyst</div>
+  <span class="proto-badge">Prototype · example data</span>
+  <span class="spacer"></span>
+  <span class="filechip mono">orders_jan_may_2026.xlsx</span>
+</header>
+<div class="shell">
+  <nav class="rail" aria-label="Steps"><ol id="rail"></ol>
+    <p class="rail-note">Jump to any step. Your choices are kept. Orange numbers show how many choices you changed from the recommended ones.</p>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// ---------- Example data (one realistic run, clearly fake) ----------
+const STEPS = [
+  { id: 'upload', title: 'Upload file' },
+  { id: 'goal', title: 'Your goal' },
+  { id: 'clean', title: 'Clean' },
+  { id: 'shape', title: 'Tidy & format' },
+  { id: 'explore', title: 'Explore' },
+  { id: 'features', title: 'Prepare columns' },
+  { id: 'analyse', title: 'Analyse' },
+  { id: 'dashboard', title: 'Dashboard' },
+];
+
+const OPTIONS = {
+  upload: [
+    { key: 'sheet', label: 'Which sheet?', sub: 'The file has 2 sheets', choices: [
+      { v: 'orders', t: 'Orders', rec: true, h: 'The first sheet with data. 12,480 rows.', log: ['keep', 'Using the sheet "Orders" (12,480 rows)'] },
+      { v: 'returns', t: 'Returns', h: 'Only 640 rows. Pick this if you want to study returns.', log: ['keep', 'Using the sheet "Returns" (640 rows)'] } ] },
+    { key: 'header', label: 'Where are the column names?', choices: [
+      { v: 'auto', t: 'Find them for me', rec: true, h: 'Found the names in row 1.', log: ['keep', 'Column names found in row 1'] },
+      { v: 'row2', t: 'Row 2', h: 'Use this if the first row is a title.', log: ['keep', 'Column names taken from row 2'] } ] },
+  ],
+  clean: [
+    { key: 'dup', label: 'What counts as a copy?', sub: '312 exact copies found', choices: [
+      { v: 'exact', t: 'Exact same row', rec: true, h: 'Two rows are copies only if every value matches. Safest choice.', log: ['drop', 'Removed 312 rows that were exact copies'] },
+      { v: 'orderid', t: 'Same order ID', h: 'Rows with the same order ID count as copies, even if other values differ.', log: ['drop', 'Removed 340 rows that shared an order ID'] },
+      { v: 'keep', t: 'Keep every row', h: 'Nothing is removed. Totals may count some orders twice.', log: ['keep', 'Kept all rows (312 copies stay in)'] } ] },
+    { key: 'dupKeep', label: 'Which copy to keep?', choices: [
+      { v: 'first', t: 'The first one', rec: true, h: 'Keeps the row that appears first in the file.', log: null },
+      { v: 'last', t: 'The last one', h: 'Keeps the most recent row. Good when later rows are corrections.', log: null } ] },
+    { key: 'num', label: 'Blank numbers', sub: 'age: 774 blanks (6.2%)', choices: [
+      { v: 'median', t: 'Middle value', rec: true, h: 'Fills blanks with the middle age (31). Not pulled up by a few very large values.', log: ['fix', 'Filled 774 blank ages with the middle value (31)'] },
+      { v: 'mean', t: 'Average', h: 'Fills blanks with the average age (33.4). Fine when there are no extreme values.', log: ['fix', 'Filled 774 blank ages with the average (33.4)'] },
+      { v: 'similar', t: 'Copy from similar rows', h: 'Guesses each blank from rows that look alike. Slower, often more accurate.', log: ['fix', 'Filled 774 blank ages using similar rows'] },
+      { v: 'drop', t: 'Remove those rows', h: 'Loses 6.2% of the data.', log: ['drop', 'Removed 774 rows with a blank age'] } ] },
+    { key: 'cat', label: 'Blank categories', sub: 'city: 225 blanks (1.8%)', choices: [
+      { v: 'frequent', t: 'Most common value', rec: true, h: 'Fills blanks with the most common city (Mumbai).', log: ['fix', 'Filled 225 blank cities with the most common city (Mumbai)'] },
+      { v: 'unknown', t: 'Mark as "Unknown"', h: 'Keeps it honest: these rows show up as a separate "Unknown" group.', log: ['fix', 'Marked 225 blank cities as "Unknown"'] },
+      { v: 'drop', t: 'Remove those rows', h: 'Loses 1.8% of the data.', log: ['drop', 'Removed 225 rows with a blank city'] } ] },
+    { key: 'empty', label: 'Mostly empty columns', sub: 'discount: 64% blank', choices: [
+      { v: 'drop', t: 'Remove if more than 60% blank', rec: true, h: 'A column this empty usually misleads more than it helps.', log: ['drop', 'Removed the discount column (64% blank)'] },
+      { v: 'keep', t: 'Keep it', h: 'Kept as is. Charts of discount will be based on 36% of rows.', log: ['keep', 'Kept the discount column (64% blank)'] } ] },
+    { key: 'out', label: 'Unusual order values', sub: '87 values far above the rest', choices: [
+      { v: 'flag', t: 'Mark them, keep them', rec: true, h: 'Adds a column saying which rows look unusual. Nothing is changed.', log: ['flag', 'Marked 87 unusual order values in a new column'] },
+      { v: 'cap', t: 'Pull down to a limit', h: 'Values above ₹18,400 are set to ₹18,400.', log: ['fix', 'Pulled 87 unusual order values down to ₹18,400'] },
+      { v: 'drop', t: 'Remove those rows', h: 'Big real orders would be lost too.', log: ['drop', 'Removed 87 rows with unusual order values'] } ] },
+    { key: 'trim', label: 'Extra spaces in text', sub: '1,204 cells', choices: [
+      { v: 'trim', t: 'Remove extra spaces', rec: true, h: '"Pune " and "Pune" become the same city.', log: ['fix', 'Removed extra spaces in 1,204 cells'] },
+      { v: 'leave', t: 'Leave as is', h: 'Some cities may appear twice in charts.', log: ['keep', 'Left extra spaces in text'] } ] },
+  ],
+  shape: [
+    { key: 'dateRead', label: 'How should 04/05/2026 be read?', sub: 'order_date uses 3 different styles', choices: [
+      { v: 'dayfirst', t: 'Day first (4 May)', rec: true, h: 'Most rows already look day-first (some days are above 12).', log: ['fix', 'Read 3 date styles in order_date, day first'] },
+      { v: 'monthfirst', t: 'Month first (5 April)', h: 'Pick this if the file came from a US system.', log: ['fix', 'Read 3 date styles in order_date, month first'] } ] },
+    { key: 'dateOut', label: 'Show dates as', choices: [
+      { v: 'iso', t: '2026-05-04', rec: true, h: 'Sorts correctly everywhere and never gets confused.', log: ['fix', 'Changed all dates to the style 2026-05-04'] },
+      { v: 'dmy', t: '04-05-2026', h: 'Common in India and Europe.', log: ['fix', 'Changed all dates to the style 04-05-2026'] },
+      { v: 'mdy', t: '05/04/2026', h: 'Common in the US.', log: ['fix', 'Changed all dates to the style 05/04/2026'] },
+      { v: 'long', t: '4 May 2026', h: 'Easiest to read in reports.', log: ['fix', 'Changed all dates to the style 4 May 2026'] } ] },
+    { key: 'names', label: 'Column names', choices: [
+      { v: 'clean', t: 'Simple style', rec: true, h: '"Order Value" becomes order_value. Easier to work with.', log: ['fix', 'Renamed 9 columns to a simple style'] },
+      { v: 'keep', t: 'Keep original', h: 'Names stay exactly as in your file.', log: ['keep', 'Kept the original column names'] } ] },
+    { key: 'numtext', label: 'Numbers written as text', sub: '96 values like "₹1,250"', choices: [
+      { v: 'fix', t: 'Turn into numbers', rec: true, h: '"₹1,250" becomes 1250 so it can be added up.', log: ['fix', 'Turned 96 text values like "₹1,250" into numbers'] },
+      { v: 'leave', t: 'Leave as is', h: 'These 96 orders will be left out of totals.', log: ['keep', 'Left 96 number values as text'] } ] },
+  ],
+  explore: [
+    { key: 'cols', label: 'Which columns to look at', choices: [
+      { v: 'all', t: 'All useful columns', rec: true, h: '11 columns. Labels like order_id are skipped.', log: ['find', 'Looked at 11 useful columns'] },
+      { v: 'pick', t: 'Let me pick', h: 'In the real app you tick the columns you want.', log: ['find', 'Looked at the columns you picked'] } ] },
+    { key: 'charts', label: 'How many charts', choices: [
+      { v: '12', t: 'Top 12', rec: true, h: 'The 12 charts that show the most.', log: ['find', 'Made the 12 most useful charts'] },
+      { v: '6', t: 'Top 6', h: 'A short summary.', log: ['find', 'Made the 6 most useful charts'] },
+      { v: 'all', t: 'Every chart (34)', h: 'Everything. Takes longer to read.', log: ['find', 'Made every chart (34)'] } ] },
+  ],
+  features: [
+    { key: 'dateParts', label: 'Split dates into parts', choices: [
+      { v: 'on', t: 'Yes', rec: true, h: 'Adds month, weekday and weekend columns, so patterns like "weekends sell more" can show up.', log: ['fix', 'Added month, weekday and weekend columns'] },
+      { v: 'off', t: 'No', h: 'Dates stay as one column.', log: ['keep', 'Dates left as one column'] } ] },
+    { key: 'ids', label: 'Label-only columns', sub: 'order_id, customer_id', choices: [
+      { v: 'aside', t: 'Set them aside', rec: true, h: 'They name rows but say nothing about why revenue changes.', log: ['keep', 'Set aside order_id and customer_id (labels only)'] },
+      { v: 'keep', t: 'Use them', h: 'Rarely useful, can confuse the cause finding.', log: ['keep', 'Kept order_id and customer_id in the analysis'] } ] },
+    { key: 'select', label: 'Which columns matter for revenue', choices: [
+      { v: 'auto', t: 'Rank them for me', rec: true, h: 'Top three: region, channel, category.', log: ['find', 'Ranked columns: region, channel and category matter most'] },
+      { v: 'manual', t: 'I will choose', h: 'In the real app you tick the columns.', log: ['find', 'Using the columns you chose'] } ] },
+  ],
+  analyse: [
+    { key: 'kinds', multi: true, label: 'What to work out', choices: [
+      { v: 'describe', t: 'What happened', rec: true, h: 'Totals, trends and top groups.', log: ['find', 'Revenue fell ₹6.6L (−13.7%) from April to May'] },
+      { v: 'cause', t: 'Why it happened', rec: true, h: 'Which groups explain the change.', log: ['find', 'Found 3 likely causes of the drop'] },
+      { v: 'funnel', t: 'Where orders drop off', rec: true, h: 'Uses the status column: Placed → Paid → Shipped → Delivered.', log: ['find', 'Biggest drop-off: Placed → Paid (14% lost in May)'] },
+      { v: 'advise', t: 'What to do next', rec: true, h: 'Suggestions, each linked to its evidence.', log: ['find', '2 suggestions written'] },
+      { v: 'compare', t: 'Compare two groups', h: 'Checks whether two groups really differ, e.g. App vs Website.', log: ['find', 'Compared App and Website orders'] } ] },
+    { key: 'period', label: 'Compare which months', choices: [
+      { v: 'latest', t: 'May vs April', rec: true, h: 'The latest month against the one before.', log: null },
+      { v: 'yoy', t: 'May vs May last year', h: 'Not possible: the file has no 2025 data.', disabled: true, log: null } ] },
+  ],
+};
+
+const PROFILE = [
+  ['order_id', 'Label', '0%', 'ORD-104233'], ['order_date', 'Date · 3 styles', '0%', '04/05/2026, 2026-05-04'],
+  ['customer_id', 'Label', '0%', 'C-55821'], ['age', 'Number', '6.2%', '34'], ['city', 'Category', '1.8%', 'Pune'],
+  ['region', 'Category', '0%', 'North'], ['channel', 'Category', '0%', 'App'], ['category', 'Category', '0%', 'Electronics'],
+  ['quantity', 'Number', '0%', '2'], ['Order Value', 'Number · 96 as text', '0%', '₹1,250'], ['discount', 'Number', '64.0%', '10'],
+  ['status', 'Category', '0%', 'Delivered'], ['delivery_date', 'Date', '3.1%', '2026-05-09'], ['currency', 'Same in every row', '0%', 'INR'],
+];
+
+// ---------- State ----------
+const state = { step: 'upload', visited: new Set(['upload']), mode: 'guided', goalText: 'Why did revenue drop in May?', goalShown: false, quickRan: false, sel: {} };
+for (const [stepId, groups] of Object.entries(OPTIONS)) for (const g of groups) {
+  state.sel[g.key] = g.multi ? new Set(g.choices.filter(c => c.rec).map(c => c.v)) : g.choices.find(c => c.rec).v;
+}
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function changedCount(stepId) {
+  return (OPTIONS[stepId] || []).reduce((n, g) => {
+    if (g.multi) { const rec = g.choices.filter(c => c.rec).map(c => c.v); const s = state.sel[g.key];
+      return n + (rec.length !== s.size || rec.some(v => !s.has(v)) ? 1 : 0); }
+    return n + (g.choices.find(c => c.rec).v !== state.sel[g.key] ? 1 : 0);
+  }, 0);
+}
+function logFor(stepId) {
+  const out = [];
+  for (const g of OPTIONS[stepId] || []) {
+    if (g.multi) { for (const c of g.choices) if (state.sel[g.key].has(c.v) && c.log) out.push(c.log); }
+    else { const c = g.choices.find(c => c.v === state.sel[g.key]); if (c.log) out.push(c.log); }
+  }
+  return out;
+}
+
+// ---------- Rendering helpers ----------
+function renderRail() {
+  const idx = STEPS.findIndex(s => s.id === state.step);
+  $('#rail').innerHTML = STEPS.map((s, i) => {
+    const done = state.visited.has(s.id) && s.id !== state.step && (i < idx || state.quickRan);
+    const ch = changedCount(s.id);
+    return `<li class="${done ? 'done' : ''}"><button data-go="${s.id}" ${s.id === state.step ? 'aria-current="step"' : ''}>
+      <span class="dot">${done ? '✓' : i + 1}</span>${esc(s.title)}${ch ? `<span class="changed" title="${ch} changed">${ch}</span>` : ''}</button></li>`;
+  }).join('');
+}
+
+function optionsHTML(stepId) {
+  return (OPTIONS[stepId] || []).map(g => {
+    const selected = g.multi ? null : g.choices.find(c => c.v === state.sel[g.key]);
+    const help = g.multi ? 'Tick as many as you need. Recommended ones are already on.' : selected.h;
+    return `<div class="opt"><div class="opt-label">${esc(g.label)}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</div>
+      <div class="choices" role="group" aria-label="${esc(g.label)}">${g.choices.map(c => {
+        const on = g.multi ? state.sel[g.key].has(c.v) : state.sel[g.key] === c.v;
+        return `<button class="choice" data-key="${g.key}" data-v="${c.v}" aria-pressed="${on}" ${c.disabled ? 'disabled' : ''} title="${esc(c.h)}">${esc(c.t)}${c.rec ? '<span class="rec">Recommended</span>' : ''}</button>`;
+      }).join('')}</div>
+      <p class="help">${esc(help)}</p></div>`;
+  }).join('');
+}
+
+function logHTML(stepId, title = 'What this step changed') {
+  const items = logFor(stepId);
+  const ch = changedCount(stepId);
+  return `<section class="panel log" aria-live="polite"><h2>${title}</h2>
+    <p class="counter">${ch ? `${ch} choice${ch > 1 ? 's' : ''} changed from recommended` : 'Using all recommended choices'}</p>
+    <ul>${items.map(([t, s]) => `<li><span class="tag ${t}">${{ fix: 'Fixed', flag: 'Marked', drop: 'Removed', keep: 'Kept', find: 'Found' }[t]}</span><span>${esc(s)}</span></li>`).join('')}</ul></section>`;
+}
+
+function navHTML(backTo, nextTo, nextLabel = 'Apply and continue') {
+  return `<div class="nav">${backTo ? `<button class="btn" data-go="${backTo}">Back</button>` : '<span></span>'}
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${nextTo ? `<button class="btn link" data-reset>Reset to recommended</button><button class="btn primary" data-go="${nextTo}">${nextLabel}</button>` : ''}</div></div>`;
+}
+
+function head(eyebrow, title, lede) {
+  return `<div class="page-head"><span class="eyebrow">${eyebrow}</span><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>`;
+}
+function stepNo(id) { return `Step ${STEPS.findIndex(s => s.id === id) + 1} of ${STEPS.length}`; }
+
+// ---------- Charts (inline SVG, one scale per chart) ----------
+function lineChart(labels, vals, { min, max, step, hot = -1, unit = '' }) {
+  const W = 520, H = 210, L = 40, R = 14, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
+  const x = i => L + (iw * i) / (labels.length - 1), y = v => T + ih * (1 - (v - min) / (max - min));
+  let g = '';
+  for (let v = min; v <= max + 1e-9; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`;
+  const pts = vals.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const area = `${x(0)},${y(min)} ${pts} ${x(vals.length - 1)},${y(min)}`;
+  const dots = vals.map((v, i) => `<circle class="pt ${i === hot ? 'hot' : ''}" cx="${x(i)}" cy="${y(v)}" r="${i === hot ? 5.5 : 3.5}"/>`).join('');
+  const xl = labels.map((l, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${l}</text>`).join('');
+  const hl = hot >= 0 ? `<text class="lbl" x="${x(hot) - 8}" y="${y(vals[hot]) + 18}" text-anchor="end">₹${vals[hot]}L</text>` : '';
+  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart">${g}<polygon class="area" points="${area}"/><polyline class="line" points="${pts}"/>${dots}${xl}${hl}</svg>`;
+}
+function hBars(items, { fmt, neg = false, max }) {
+  const W = 520, rowH = 34, L = 150, R = 64, H = items.length * rowH + 6, iw = W - L - R;
+  const m = max || Math.max(...items.map(d => Math.abs(d[1])));
+  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart">${items.map(([lab, v, cls], i) => {
+    const w = Math.max(2, (iw * Math.abs(v)) / m), yy = i * rowH + 6;
+    return `<text class="lbl" x="${L - 10}" y="${yy + 16}" text-anchor="end">${esc(lab)}</text><rect class="bar ${cls || (neg ? 'neg' : '')}" x="${L}" y="${yy}" width="${w}" height="20" rx="3"/><text x="${L + w + 6}" y="${yy + 15}">${fmt(v)}</text>`;
+  }).join('')}</svg>`;
+}
+function histogram() {
+  const counts = [420, 1880, 3150, 2710, 1730, 1040, 610, 330, 180, 118];
+  const W = 520, H = 190, L = 40, R = 10, T = 10, B = 28, iw = W - L - R, ih = H - T - B, bw = iw / counts.length, max = 3500;
+  let s = '';
+  for (let v = 0; v <= max; v += 1000) { const yy = T + ih * (1 - v / max); s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end">${v / 1000}k</text>`; }
+  counts.forEach((c, i) => { const h = ih * c / max; s += `<rect class="bar" x="${L + i * bw + 2}" y="${T + ih - h}" width="${bw - 4}" height="${h}" rx="2"/>`; });
+  ['₹0', '₹5k', '₹10k', '₹15k', '₹20k'].forEach((t, i) => { s += `<text x="${L + (iw * i) / 4}" y="${H - 8}" text-anchor="middle">${t}</text>`; });
+  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Order value histogram">${s}</svg>`;
+}
+const L5 = ['Jan', 'Feb', 'Mar', 'Apr', 'May'];
+const REV = [44.1, 45.3, 46.9, 48.2, 41.6];
+const revChart = () => lineChart(L5, REV, { min: 35, max: 50, step: 5, hot: 4 });
+const driverChart = () => hBars([['North · App', -4.1], ['Electronics', -1.8], ['Everything else', -0.7]], { fmt: v => `−₹${Math.abs(v)}L`, neg: true });
+const funnelChart = () => hBars([['Placed', 2340, 'soft'], ['Paid', 2010], ['Shipped', 1950], ['Delivered', 1890]], { fmt: v => v.toLocaleString('en-IN'), max: 2340 });
+
+// ---------- Pages ----------
+const PAGES = {
+  upload: () => `<div class="page">${head(stepNo('upload'), 'Upload your file', 'CSV or Excel. The app reads it and tells you what it found, before changing anything.')}
+    <div class="drop"><label class="btn primary" for="fileInput">Choose a file</label><input id="fileInput" type="file" accept=".csv,.xlsx,.xls">
+      <div><b class="mono">orders_jan_may_2026.xlsx</b><br><span class="counter" id="fileNote">Example file loaded · 2 sheets · 1.8 MB</span></div></div>
+    <div class="work"><div class="stack">
+      <section class="panel stack"><h2>What we found</h2><div class="facts">
+        <div class="fact"><span class="num">12,480</span><span>rows</span></div><div class="fact"><span class="num">14</span><span>columns</span></div>
+        <div class="fact warn"><span class="num">312</span><span>exact copies</span></div><div class="fact warn"><span class="num">4</span><span>columns with blanks</span></div>
+        <div class="fact warn"><span class="num">87</span><span>unusual values</span></div><div class="fact warn"><span class="num">3</span><span>date styles mixed</span></div></div>
+        <div class="tablewrap"><table><thead><tr><th>Column</th><th>Looks like</th><th>Blank</th><th>Example</th></tr></thead><tbody>
+        ${PROFILE.map(r => `<tr><td class="mono">${esc(r[0])}</td><td><span class="pill ${/styles|text|Same/.test(r[1]) ? 'warn' : ''}">${esc(r[1])}</span></td><td class="mono">${r[2]}</td><td class="mono">${esc(r[3])}</td></tr>`).join('')}
+        </tbody></table></div></section>
+      <section class="panel stack">${optionsHTML('upload')}</section></div>
+      ${logHTML('upload', 'Reading the file')}</div>
+    ${navHTML(null, 'goal', 'Continue')}</div>`,
+
+  goal: () => `<div class="page">${head(stepNo('goal'), 'What do you want to find out?', 'Write it the way you would ask a colleague. Or skip this and pick from lists.')}
+    <section class="panel goalbox"><label for="goalText"><b>Your question</b></label>
+      <textarea id="goalText">${esc(state.goalText)}</textarea>
+      <div class="examples">Try: <button data-ex="Which region sells the most?">Which region sells the most?</button><button data-ex="Where do orders get stuck?">Where do orders get stuck?</button><button data-ex="Just describe my data">Just describe my data</button></div>
+      <div><button class="btn primary" id="understand">Understand my question</button></div></section>
+    ${state.goalShown ? `<section class="understood"><h2>Did you mean this?</h2><dl>
+      <dt>Look at</dt><dd>Revenue (total of order_value)</dd><dt>Compare</dt><dd>May 2026 with April 2026</dd>
+      <dt>Break down by</dt><dd>region, channel, category</dd><dt>Work out</dt><dd>What happened · Why · Where orders drop off · What to do</dd></dl>
+      <p class="counter">Not quite right? Change it below. These lists always work, even without the AI.</p>
+      <div class="lists">
+        <label for="lTarget">Number that matters<select id="lTarget"><option>order_value (revenue)</option><option>quantity</option><option>number of orders</option></select></label>
+        <label for="lAgg">How to measure it<select id="lAgg"><option>Total</option><option>Average</option><option>Count</option><option>Rate (share of orders paid)</option></select></label>
+        <label for="lKind">Kind of question<select id="lKind"><option>Why did it change?</option><option>Just describe</option><option>Where do people drop off?</option><option>Compare two groups</option></select></label>
+      </div></section>
+    <section class="stack"><h2>How do you want to go through it?</h2><div class="modes">
+      <button class="mode" data-mode="quick" aria-pressed="${state.mode === 'quick'}"><b>Quick</b><span>Run every step with the recommended choices and go straight to the dashboard. You can still change any step later.</span></button>
+      <button class="mode" data-mode="guided" aria-pressed="${state.mode === 'guided'}"><b>Step by step</b><span>Stop after each step so you can check what was done and change the choices.</span></button></div></section>` : ''}
+    ${navHTML('upload', state.goalShown ? (state.mode === 'quick' ? 'dashboard' : 'clean') : null, state.mode === 'quick' ? 'Run everything' : 'Start step by step')}</div>`,
+
+  clean: () => stepPage('clean', 'Clean the data', 'Copies, blanks and odd values. Every choice has a recommended answer already picked.', 'goal', 'shape'),
+  shape: () => stepPage('shape', 'Tidy and format', 'Dates, names and numbers, made consistent.', 'clean', 'explore',
+    `<section class="panel"><h3>Preview</h3><div class="tablewrap"><table><thead><tr><th>${state.sel.names === 'clean' ? 'order_date' : 'Order Date'}</th><th>${state.sel.names === 'clean' ? 'order_value' : 'Order Value'}</th><th>region</th></tr></thead><tbody>
+    ${[[2026, 5, 4, 1250, 'North'], [2026, 4, 28, 3420, 'West'], [2026, 5, 11, 890, 'South']].map(([Y, M, D, v, r]) => `<tr><td class="mono">${fmtDate(Y, M, D)}</td><td class="mono">${state.sel.numtext === 'fix' ? v : '"₹' + v.toLocaleString('en-IN') + '"'}</td><td>${r}</td></tr>`).join('')}
+    </tbody></table></div></section>`),
+  explore: () => stepPage('explore', 'Explore', 'A first look: what is normal, what stands out, what moves together.', 'shape', 'features',
+    `<section class="charts"><div class="panel chart"><h3>Revenue by month</h3><p class="sub">₹ lakh · Jan to May 2026</p>${revChart()}</div>
+     <div class="panel chart"><h3>Order values</h3><p class="sub">Number of orders by order value</p>${histogram()}</div></section>
+     <section class="panel"><h3>Things that stand out</h3><ul class="findings"><li>May is the first month revenue went down this year.</li><li>App orders grew from 48% to 61% of all orders.</li><li>Order value and quantity move together strongly.</li><li>Most orders are between ₹1,000 and ₹6,000.</li></ul></section>`),
+  features: () => stepPage('features', 'Prepare columns', 'Add helpful columns and pick the ones that matter for your question.', 'explore', 'analyse'),
+  analyse: () => stepPage('analyse', 'Analyse', 'Work out what happened, why, where orders drop off, and what to do.', 'features', 'dashboard',
+    `<section class="charts">${state.sel.kinds.has('cause') ? `<div class="panel chart"><h3>Likely causes of the ₹6.6L drop</h3><p class="sub">Share of the May fall, by group</p>${driverChart()}</div>` : ''}
+     ${state.sel.kinds.has('funnel') ? `<div class="panel chart"><h3>Where May orders drop off</h3><p class="sub">Orders reaching each step</p>${funnelChart()}</div>` : ''}</section>`, 'Show dashboard'),
+  dashboard: () => dashboard(),
+};
+
+function fmtDate(Y, M, D) {
+  const p = n => String(n).padStart(2, '0'), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'][M - 1];
+  return { iso: `${Y}-${p(M)}-${p(D)}`, dmy: `${p(D)}-${p(M)}-${Y}`, mdy: `${p(M)}/${p(D)}/${Y}`, long: `${D} ${mon} ${Y}` }[state.sel.dateOut];
+}
+
+function stepPage(id, title, lede, back, next, extra = '', nextLabel) {
+  return `<div class="page">${head(stepNo(id), title, lede)}
+    <div class="work"><section class="panel stack">${optionsHTML(id)}</section>${logHTML(id)}</div>${extra}
+    ${navHTML(back, next, nextLabel)}</div>`;
+}
+
+function dashboard() {
+  const k = state.sel.kinds;
+  const allLogs = ['upload', 'clean', 'shape', 'features'].flatMap(logFor);
+  const changed = STEPS.reduce((n, s) => n + changedCount(s.id), 0);
+  return `<div class="page">${head('Results', 'Why revenue dropped in May', 'From orders_jan_may_2026.xlsx · 12,168 rows after cleaning · May 2026 compared with April 2026')}
+    ${state.quickRan ? `<div class="banner">Ran every step with the recommended choices. <button class="btn link" data-go="clean">Check or change the steps</button></div>` : ''}
+    <section class="kpis">
+      <div class="kpi"><span class="k">Revenue, May</span><span class="v">₹41.6L</span><span class="delta down">▼ 13.7% vs April</span></div>
+      <div class="kpi"><span class="k">Paid orders, May</span><span class="v">2,010</span><span class="delta down">▼ 9.0% vs April</span></div>
+      <div class="kpi"><span class="k">Average order</span><span class="v">₹2,070</span><span class="delta down">▼ 5.1% vs April</span></div>
+      <div class="kpi"><span class="k">Orders that got paid</span><span class="v">86%</span><span class="delta down">▼ 8 points vs April</span></div></section>
+    <section class="two"><div class="panel chart"><h3>Revenue by month</h3><p class="sub">₹ lakh · four months of growth, then a fall</p>${revChart()}</div>
+      <div class="panel stack"><h2>Key findings</h2><ol class="insights">
+        <li><span>Revenue fell from <b>₹48.2L to ₹41.6L</b> in May, after growing every month since January.</span></li>
+        ${k.has('cause') ? `<li><span><b>62% of the drop</b> (₹4.1L) came from app orders in the North region.<span class="likely">Likely cause</span></span></li>
+        <li><span>Electronics explains another ₹1.8L: fewer orders, not lower prices.<span class="likely">Likely cause</span></span></li>` : ''}
+        ${k.has('funnel') ? `<li><span>In North, only <b>79% of app orders got paid</b> in May, down from 94%. Other regions stayed near 94%.</span></li>` : ''}
+        ${k.has('compare') ? `<li><span>App and Website orders really do differ in May: app orders were paid less often (a real difference, not chance).</span></li>` : ''}
+      </ol></div></section>
+    ${k.has('cause') || k.has('funnel') ? `<section class="charts">${k.has('cause') ? `<div class="panel chart"><h3>Likely causes of the ₹6.6L drop</h3><p class="sub">Share of the May fall, by group</p>${driverChart()}</div>` : ''}
+      ${k.has('funnel') ? `<div class="panel chart"><h3>Where May orders drop off</h3><p class="sub">Biggest loss: Placed → Paid</p>${funnelChart()}</div>` : ''}</section>` : ''}
+    ${k.has('advise') ? `<section class="panel stack"><h2>What to do next</h2>
+      <div class="todo"><b>Check the app payment step for North region customers.</b><span class="counter">Evidence: paid share fell from 94% to 79% there only. Getting back to April's level would recover about ₹3.5L a month (estimate).</span></div>
+      <div class="todo"><b>Look at Electronics stock and pricing for May.</b><span class="counter">Evidence: 18% fewer Electronics orders while the average price stayed the same.</span></div></section>` : ''}
+    <section class="two"><div class="panel stack"><h2>Download</h2><div class="downloads">
+      <button class="dl" data-dl="Cleaned data"><b>Cleaned data</b><span>Excel or CSV · 12,168 rows</span></button>
+      <button class="dl" data-dl="PDF report"><b>Report</b><span>PDF · findings and charts</span></button>
+      <button class="dl" data-dl="Slides"><b>Slides</b><span>PowerPoint · 8 slides</span></button>
+      <button class="dl" data-dl="Change log"><b>What was done</b><span>Every change, step by step</span></button>
+      <button class="dl" data-dl="Settings file"><b>Settings file</b><span>Repeat this next month</span></button></div></div>
+      <div class="panel log"><h2>What was done to your data</h2><p class="counter">${changed ? `${changed} choice${changed > 1 ? 's' : ''} changed from recommended` : 'All recommended choices'}</p>
+      <ul>${allLogs.map(([t, s]) => `<li><span class="tag ${t}">${{ fix: 'Fixed', flag: 'Marked', drop: 'Removed', keep: 'Kept', find: 'Found' }[t]}</span><span>${esc(s)}</span></li>`).join('')}</ul></div></section>
+    ${navHTML('analyse', null)}</div>`;
+}
+
+// ---------- Behaviour ----------
+function render() {
+  renderRail();
+  $('#main').innerHTML = PAGES[state.step]();
+  const ta = $('#goalText'); if (ta) ta.addEventListener('input', () => { state.goalText = ta.value; });
+}
+function go(id) {
+  if (id === 'dashboard' && state.step === 'goal' && state.mode === 'quick') { state.quickRan = true; STEPS.forEach(s => state.visited.add(s.id)); }
+  state.step = id; state.visited.add(id); render(); window.scrollTo({ top: 0 });
+}
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go) return go(b.dataset.go);
+  if (b.dataset.key) {
+    const g = Object.values(OPTIONS).flat().find(g => g.key === b.dataset.key);
+    if (g.multi) { const s = state.sel[g.key]; s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); if (!s.size) s.add('describe'); }
+    else state.sel[g.key] = b.dataset.v;
+    return render();
+  }
+  if (b.hasAttribute('data-reset')) {
+    for (const g of OPTIONS[state.step] || []) state.sel[g.key] = g.multi ? new Set(g.choices.filter(c => c.rec).map(c => c.v)) : g.choices.find(c => c.rec).v;
+    toast('Back to the recommended choices for this step'); return render();
+  }
+  if (b.id === 'understand') { state.goalShown = true; return render(); }
+  if (b.dataset.ex) { state.goalText = b.dataset.ex; $('#goalText').value = b.dataset.ex; return; }
+  if (b.dataset.mode) { state.mode = b.dataset.mode; return render(); }
+  if (b.dataset.dl) return toast(`Prototype: in the real app this downloads the ${b.dataset.dl.toLowerCase()}.`);
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'fileInput' && e.target.files[0]) {
+    $('#fileNote').textContent = `Got "${e.target.files[0].name}". This prototype keeps showing the example file.`;
+  }
+});
+render();
+</script>
