@@ -246,3 +246,19 @@ def test_missing_sheet_falls_back_to_first_sheet_with_data(tmp_path):   # I3
     cfg.sheet = "April"
     r = run_pipeline([p], cfg, TODAY)
     assert r.rows_out == 2 and any("April" in s and "May" in s for s in r.skipped)
+
+
+def test_new_personal_column_next_month_is_masked_and_reported(tmp_path):   # I10
+    a = tmp_path / "a.csv"
+    a.write_text("order_id,city\n1,Pune\n2,Delhi\n3,Agra\n", encoding="utf-8")
+    df, _ = load_table(a)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    assert "pii" not in cfg.choices
+    b = tmp_path / "b.csv"
+    b.write_text("order_id,city,contact\n1,Pune,asha@gmail.com\n2,Delhi,ben@yahoo.com\n3,Agra,9876543210\n",
+                 encoding="utf-8")
+    mism = check_settings(cfg, profile_table(load_table(b)[0]))
+    assert ("new_personal", "contact") in {(m.kind, m.column) for m in mism}
+    r = run_pipeline([b], cfg, TODAY)
+    assert all("****" in v or "xxxx" in v for v in r.df["contact"]) and not any("asha@" in v for v in r.df["contact"])
+    assert any("contact" in c.text and "new" in c.text for c in r.changes["columns"])

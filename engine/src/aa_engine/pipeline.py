@@ -28,7 +28,7 @@ from .load import inspect_file, join_tables, load_table
 from .options import _key_columns
 from .packs import blank_token_scope, load_pack, never_fill_columns
 from .parsing import parse_number_series
-from .profile import Profile
+from .profile import Profile, profile_table
 from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
 
 STAGE_ORDER: list[StageId] = ["upload", "columns", "clean", "rules", "shape"]
@@ -49,7 +49,7 @@ class RunResult:
 
 @dataclass
 class Mismatch:
-    kind: Literal["missing", "new", "type_changed"]
+    kind: Literal["missing", "new", "new_personal", "type_changed"]
     column: str
     detail: str
 
@@ -68,6 +68,7 @@ class _Run:
         self.ch = config.choices
         self.changes: dict[StageId, list[Change]] = {s: [] for s in STAGE_ORDER}
         self.skipped: list[str] = []
+        self.new_personal: list[str] = []
 
     def log(self, stage: StageId, changes: list[Change]) -> None:
         self.changes[stage].extend(changes)
@@ -111,6 +112,10 @@ class _Run:
                 self.skipped.append("Skipped 'Join the two files': the column to join on was not chosen "
                                     "or is not in both files, so only the first file is used")
         removed = sum(c.rows_removed for c in self.changes["upload"])
+        # Columns the settings do not know about that look personal are hidden like the known ones.
+        unknown = [c for c in df.columns if c not in self.cfg.roles]
+        if unknown:
+            self.new_personal = profile_table(df[unknown]).personal
         return df.reset_index(drop=True), len(df) + removed
 
     def _load_first(self, path: Path, drop_junk: bool):
@@ -143,11 +148,18 @@ class _Run:
     # ---- columns
     def columns(self, df: pd.DataFrame) -> pd.DataFrame:
         mode = self.ch.get("pii")
+        new = [c for c in self.new_personal if c in df.columns]
+        if new:
+            mode = mode or "mask"
+            self.log("columns", [Change(stage="columns", kind="flag", column=c,
+                                        text=f"{c} is new in this file and looks like personal details, "
+                                             f"so it is treated like the other personal columns ({mode}).")
+                                 for c in new])
         if mode:
             personal = [c for c, r in self.cfg.roles.items() if r == "personal"]
             for c in personal:
                 self.has(df, "Personal details", c)
-            present = [c for c in personal if c in df.columns]
+            present = [c for c in personal if c in df.columns] + new
             if present:
                 df, ch = tidy.mask_personal(df, present, mode)  # type: ignore[arg-type]
                 self.log("columns", ch)
@@ -457,7 +469,11 @@ def check_settings(config: RunConfig, profile: Profile) -> list[Mismatch]:
     for c in sorted(_referenced_columns(config) - found):
         out.append(Mismatch("missing", c, f"Your settings use '{c}' but this file has no column with that name."))
     for c in sorted(found - set(config.roles)):
-        out.append(Mismatch("new", c, f"This file has a column '{c}' that your settings do not know about."))
+        if profile.columns[c].role_guess == "personal":
+            out.append(Mismatch("new_personal", c, f"This file has a new column '{c}' that looks like personal "
+                                                   "details. It will be hidden like your other personal columns."))
+        else:
+            out.append(Mismatch("new", c, f"This file has a column '{c}' that your settings do not know about."))
     for c, role in config.roles.items():
         if c in found:
             now = profile.columns[c].role_guess
