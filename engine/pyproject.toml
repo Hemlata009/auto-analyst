@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 dependencies = [
   "pandas>=2.2",
   "openpyxl",
+  "clevercsv",
   "xlrd",
   "msoffcrypto-tool",
   "charset-normalizer",
