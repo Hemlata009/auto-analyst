@@ -197,7 +197,8 @@ def add_calculated(df: pd.DataFrame, name: str, left: str, op: Literal["add", "s
 
 def _mask_value(v) -> str:
     text = str(v).strip()
-    tag = hashlib.sha256(text.encode("utf-8")).hexdigest()[:4]
+    # 10 hex characters (about a trillion codes): two different people practically never share one.
+    tag = hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
     if "@" in text:
         local, domain = text.split("@", 1)
         base = f"{local[:1]}****@{domain}"

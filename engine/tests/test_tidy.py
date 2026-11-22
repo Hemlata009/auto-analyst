@@ -106,3 +106,10 @@ def test_simple_names_leaves_engine_columns_and_keeps_markers_with_their_column(
     assert list(out.columns) == ["order_value", "review", "_review", "_breaks_s_value", "order_value_was_blank",
                                  "order_value_unusual", "exit_date", "exit_date_status"]
     assert mapping["Exit Date_status"] == "exit_date_status" and mapping["_review"] == "_review"
+
+
+def test_mask_tag_is_long_enough_to_avoid_collisions():   # I8
+    emails = [f"user{i}@gmail.com" for i in range(3000)]
+    out, ch = mask_personal(pd.DataFrame({"e": emails}), ["e"], "mask")
+    tags = out["e"].str.split("#").str[1]
+    assert tags.str.len().eq(10).all() and tags.nunique() == 3000 and out.loc[0, "e"].startswith("u****@gmail.com#")
