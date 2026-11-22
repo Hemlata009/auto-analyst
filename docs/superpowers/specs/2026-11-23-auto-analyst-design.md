@@ -1,7 +1,7 @@
 # Auto Analyst: Design Document
 
 Date: 2026-11-23
-Status: Draft, awaiting user approval
+Status: Complete draft, awaiting user approval (all open questions answered 2026-11-23)
 Working name: Auto Analyst (folder `auto-analyst`)
 
 ## 1. Intent and why
@@ -207,6 +207,26 @@ Users with a subscription use the MCP route instead.
 In v1 the user can upload a saved settings file together with a new data file. The app checks columns,
 shows a mismatch list (missing, renamed, new columns, changed types) and lets the user map or skip each one
 before running.
+
+## 8.4 Root-cause analysis handles totals AND rates (decided 2026-11-23)
+
+- Totals and counts: segment contribution split (parts add up to the whole change).
+- Rates and averages (paid %, conversion %, average order): mix-versus-rate split. Total change = mix effect
+  (group shares changed) + rate effect (each group's own rate changed). Dashboard labels "mix change" vs "real change".
+- The goal step has a "How to measure it" field: total / average / count / rate.
+
+## 8.5 Builder's calls (settled during review; user can override)
+
+1. **Question type picks the stages.** "Just describe" skips causes, drop-off and advice. "Compare two groups" is its
+   own module (significance test + effect size, explained in plain words). Feature selection runs only when there is a target.
+2. **Reproducibility.** Same file + same settings → same numbers. AI-written text and user confirmations (e.g. spelling
+   merges) are saved in the run record and the settings file, so a rerun shows the same words and asks nothing again.
+3. **"Cleaned data" download** = output after cleaning + tidy steps, with extra columns for marked rows (copies, unusual
+   values, broken checks, filled values). The heavily converted modelling copy (encoded/scaled) is a separate optional download.
+   Feature engineering works on that modelling copy, never on the main dataset.
+4. **Scale v1.** About 20 users at the same time; background job queue (RQ + Redis); heavy methods (similar-rows filling,
+   SHAP) use a sample on very large files and say so.
+5. **Unusual / anomaly findings** are never silently "fixed"; they appear as findings and "Before you share this" warnings.
 
 ## 9. Left to the builder
 
