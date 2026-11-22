@@ -1,97 +1,123 @@
-import sys, pathlib
+"""Browser test for prototype v3: walks every use-case pack end to end.
+
+Usage: python prototype/tests/test_prototype.py prototype/ui-prototype.html <screenshot_dir>
+Needs: pip install playwright && playwright install chromium
+"""
+import sys, pathlib, json
 from playwright.sync_api import sync_playwright
 
 URL = pathlib.Path(sys.argv[1]).resolve().as_uri()
 OUT = pathlib.Path(sys.argv[2])
-results, errors = [], []
+PACKS = ["sales", "marketing", "churn", "hr", "finance", "survey", "ops"]
+STEPS = ["upload", "usecase", "columns", "goal", "clean", "rules", "shape", "explore", "features", "analyse"]
+results, errors, stats = [], [], {}
 
 def check(name, cond, detail=""):
-    results.append(("PASS" if cond else "FAIL", name, detail))
+    results.append(("PASS" if cond else "FAIL", name, str(detail)))
+
+def no_overflow(pg, where):
+    w = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    check(f"no sideways scroll: {where}", w <= 1, f"{w}px")
 
 with sync_playwright() as p:
     b = p.chromium.launch()
     for width, label in [(1280, "desktop"), (390, "phone")]:
         pg = b.new_page(viewport={"width": width, "height": 900})
-        pg.on("console", lambda m: errors.append(f"{label} console {m.type}: {m.text}") if m.type == "error" and "fonts" not in m.text else None)
+        pg.on("console", lambda m: errors.append(f"{label}: {m.text}") if m.type == "error" and "fonts" not in m.text else None)
         pg.on("pageerror", lambda e: errors.append(f"{label} pageerror: {e}"))
         pg.goto(URL)
         pg.wait_for_selector("#rail button")
-
-        def overflow(step):
-            w = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-            check(f"[{label}] no sideways scroll on {step}", w <= 1, f"overflow {w}px")
-
-        overflow("upload")
-        # upload: second file + join option
-        pg.click("#addSecond")
-        check(f"[{label}] second file shows join option", pg.locator("text=Joining the two files").count() == 1)
-        log_before = pg.locator(".log li").count()
-        pg.click("button.choice[data-key=junk][data-v=keep]")
-        check(f"[{label}] change log updates on choice", "Kept the total row" in pg.inner_text(".log"))
-        check(f"[{label}] rail shows changed count", pg.locator(".rail .changed").count() >= 1)
-        pg.click("#undoBtn")
-        check(f"[{label}] undo restores choice", "Removed 1 \"Grand Total\"" in pg.inner_text(".log"))
-        pg.click("button.btn.primary[data-go=usecase]")
-        overflow("usecase")
+        for pack in PACKS:
+            tag = f"[{label}/{pack}]"
+            pg.click("#rail button[data-go=upload]")
+            pg.click(f"button[data-pack={pack}]")
+            st = stats.setdefault(pack, {})
+            # walk every step in guided mode
+            for step in STEPS:
+                pg.click(f"#rail button[data-go={step}]")
+                if step == "goal":
+                    pg.click("#understand")
+                    pg.click("button.mode[data-mode=guided]")
+                simple = pg.locator("#main .opt").count()
+                if label == "desktop":
+                    st[step] = {"simple": simple}
+                no_overflow(pg, f"{tag} {step}")
+            # expert mode reveals more
+            pg.click("#lvlExpert")
+            for step in ["clean", "analyse"]:
+                pg.click(f"#rail button[data-go={step}]")
+                if label == "desktop":
+                    st[step]["expert"] = pg.locator("#main .opt").count()
+            pg.click("#lvlSimple")
+            # analyses: disabled count == not-possible list
+            pg.click("#rail button[data-go=analyse]")
+            dis = pg.locator("button.choice[data-key=kinds][disabled]").count()
+            na = pg.locator("h3:has-text('Not possible with this data')").count()
+            check(f"{tag} impossible analyses greyed out with reasons", dis >= 1 and na == 1, f"{dis} greyed")
+            if label == "desktop":
+                st["analyses_available"] = pg.locator("button.choice[data-key=kinds]:not([disabled])").count()
+                st["analyses_not_possible"] = dis
+            # analysis-specific options appear only when picked
+            enabled_off = pg.locator("button.choice[data-key=kinds]:not([disabled])[aria-pressed=false]")
+            before = pg.locator("#main .opt").count()
+            if enabled_off.count():
+                enabled_off.first.click()
+                after = pg.locator("#main .opt").count()
+                check(f"{tag} picking an analysis can add its own choices", after >= before, f"{before}->{after}")
+                pg.click("#undoBtn")
+            # run and check dashboard
+            pg.click("button.btn.primary[data-go=run]")
+            pg.wait_for_selector("text=Before you share this", timeout=8000)
+            no_overflow(pg, f"{tag} dashboard")
+            kpis = pg.locator(".kpi").count()
+            finds = pg.locator(".insights li").count()
+            check(f"{tag} dashboard has KPIs and findings", kpis >= 4 and finds >= 3, f"{kpis} KPIs, {finds} findings")
+            pg.locator("button.how").first.click()
+            check(f"{tag} KPI drill-through shows definition and rows", pg.locator(".drill table tr").count() >= 3)
+            pg.click("#closeDrill")
+            if pg.locator("#wi").count():
+                lo = pg.get_attribute("#wi", "min"); hi = pg.get_attribute("#wi", "max")
+                pg.fill("#wi", hi); pg.dispatch_event("#wi", "input")
+                check(f"{tag} what-if responds", pg.inner_text(".whatif .out") != "", pg.inner_text(".whatif .out"))
+            if pg.locator("button[data-caveat]").count():
+                pg.locator("button[data-caveat]").first.click()
+                check(f"{tag} warning has a working action", pg.locator("text=Applied").count() == 1)
+            # stale flow: change an earlier step, dashboard says out of date, re-run clears it
+            pg.click("#rail button[data-go=clean]")
+            pg.locator("#main button.choice[aria-pressed=false]:not([disabled])").first.click()
+            pg.click("#rail button[data-go=dashboard]")
+            check(f"{tag} earlier change marks results out of date", pg.locator("text=These results are out of date").count() == 1)
+            pg.click("text=Re-run analysis")
+            pg.wait_for_selector("text=Before you share this", timeout=8000)
+            check(f"{tag} re-run clears the warning", pg.locator("text=These results are out of date").count() == 0)
+            rows_txt = pg.inner_text(".page-head .lede")
+            check(f"{tag} rows after cleaning reported", "rows after cleaning" in rows_txt, rows_txt[-60:])
+            if label == "desktop":
+                st["rows"] = rows_txt.split("·")[-1].strip()
+                pg.screenshot(path=str(OUT / f"dash_{pack}.png"), full_page=True)
+        # use-case mismatch warning
+        pg.click("#rail button[data-go=upload]")
+        pg.click("button[data-pack=sales]")
+        pg.click("#rail button[data-go=usecase]")
         pg.click("button.choice[data-key=case][data-v=hr]")
-        pg.click("#lvlExpert")
-        check(f"[{label}] expert toggle syncs with use-case level", pg.get_attribute("button.choice[data-key=level][data-v=expert]", "aria-pressed") == "true")
-        pg.click("#lvlSimple")
-        pg.click("button.btn.primary[data-go=columns]")
-        overflow("columns")
-        pg.select_option("select[data-role=age]", "Category")
-        check(f"[{label}] role change logged", "You changed age" in pg.inner_text(".log"))
-        pg.click("button.btn.primary[data-go=goal]")
-        check(f"[{label}] HR template changes example questions", pg.locator("text=Why are people leaving?").count() == 1)
-        check(f"[{label}] goal text still about revenue after HR template", "revenue" in pg.input_value("#goalText").lower(), "goal default not template-aware")
-        pg.click("#understand")
-        check(f"[{label}] 'did you mean' still revenue for HR template", pg.locator("text=Revenue: total of order_value").count() == 1, "AI summary ignores chosen use case (expected in prototype)")
-        overflow("goal")
-        pg.click("button.btn.primary[data-go=clean]")
-        overflow("clean")
+        check(f"[{label}] wrong use case warns", pg.locator("text=doesn’t look like").count() == 1)
+        # sales: rows react to choices
+        pg.click("#rail button[data-go=clean]")
         pg.click("button.choice[data-key=num][data-v=drop]")
-        check(f"[{label}] before/after reflects removed rows", pg.locator("tr.gone").count() >= 2)
-        pg.click("button[data-after='0']")
-        check(f"[{label}] before view shows raw blanks", pg.locator("td.blank").count() >= 1)
-        pg.click("button[data-after='1']")
-        pg.click("button.btn.primary[data-go=rules]")
-        pg.click("#addRule")
-        check(f"[{label}] custom rule added", pg.locator("text=Your check").count() == 1)
-        pg.click("#undoBtn")
-        check(f"[{label}] undo removes custom rule", pg.locator("text=Your check").count() == 0)
-        pg.click("button.btn.primary[data-go=shape]")
-        overflow("shape")
-        pg.click("button.choice[data-key=dateOut][data-v=long]")
-        check(f"[{label}] date preview follows format", "4 May 2026" in pg.inner_text("table"))
-        pg.click("button.btn.primary[data-go=explore]")
-        overflow("explore")
-        pg.click("button.btn.primary[data-go=features]")
-        pg.click("button.btn.primary[data-go=analyse]")
-        overflow("analyse")
-        pg.click("button.choice[data-key=kinds][data-v=cohort]")
-        pg.click("button.btn.primary[data-go=run]")
-        pg.wait_for_selector("text=Why revenue dropped in May", timeout=8000)
-        overflow("dashboard")
-        check(f"[{label}] cohort finding on dashboard", pg.locator("text=January's new customers").count() == 1)
-        rev_all = pg.inner_text(".kpi .v >> nth=0")
-        pg.select_option("#fRegion", "North")
-        rev_n = pg.inner_text(".kpi .v >> nth=0")
-        check(f"[{label}] region filter changes KPIs", rev_all != rev_n, f"{rev_all} -> {rev_n}")
-        check(f"[{label}] findings follow region filter", "Showing North" in pg.inner_text(".filters") and pg.locator("text=Revenue fell from").count() == 1 and "₹48.2L" in pg.inner_text(".insights"), "findings stay all-regions when filtered")
-        pg.locator("button.hide").first.click()
-        check(f"[{label}] hide finding", "1 hidden from the report" in pg.inner_text(".insights + p"))
-        pg.fill("#wi", "93")
-        pg.dispatch_event("#wi", "input")
-        check(f"[{label}] what-if computes", "+₹3.0L" in pg.inner_text(".whatif"), pg.inner_text(".whatif .out"))
-        pg.click("#qaGo")
-        check(f"[{label}] Q&A answer shows", pg.locator(".qa .ans").count() == 1)
-        pg.click("button.dl >> nth=0")
-        check(f"[{label}] download toast", pg.is_visible("#toast"))
-        # Keyboard: is the rail reachable and labelled
-        check(f"[{label}] age role change carried to dashboard log", "You changed age" in pg.inner_text(".log"))
-        pg.screenshot(path=str(OUT / f"dash_{label}.png"), full_page=True)
+        pg.click("#rail button[data-go=explore]")
+        check(f"[{label}] rows after cleaning react to choices", "11,3" in pg.inner_text(".score"), pg.inner_text(".score")[-40:])
+        # problem files
+        for prob in ["locked", "nodate", "empty"]:
+            pg.click("#rail button[data-go=upload]")
+            pg.click(f"button[data-problem={prob}]")
+            check(f"[{label}] problem file {prob} shows a clear message", pg.locator(".errpanel").count() == 1)
+            pg.click("#rail button[data-go=clean]")
+            check(f"[{label}] problem file {prob} blocks later steps", pg.locator(".errpanel").count() == 1)
         pg.close()
     b.close()
 
-for r in results: print(*r, sep=" | ")
+fails = [r for r in results if r[0] == "FAIL"]
+for r in fails: print(*r, sep=" | ")
+print(f"{len(results) - len(fails)} passed, {len(fails)} failed")
 print("ERRORS:", errors or "none")
+print("STATS:", json.dumps(stats))

@@ -93,11 +93,11 @@ main { padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-lef
 .log ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .log li { display: flex; gap: 10px; font-size: 14px; align-items: flex-start; }
 .tag { flex: none; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; margin-top: 1px; min-width: 66px; text-align: center; }
-.tag.fix { background: var(--accent-soft); color: var(--accent); }
-.tag.flag { background: var(--warn-soft); color: var(--warn); }
-.tag.drop { background: var(--bad-soft); color: var(--bad); }
-.tag.keep { background: var(--sunk); color: var(--muted); }
-.tag.find { background: var(--good-soft); color: var(--good); }
+.tag.t-fix { background: var(--accent-soft); color: var(--accent); }
+.tag.t-flag { background: var(--warn-soft); color: var(--warn); }
+.tag.t-drop { background: var(--bad-soft); color: var(--bad); }
+.tag.t-keep { background: var(--sunk); color: var(--muted); }
+.tag.t-find { background: var(--good-soft); color: var(--good); }
 .counter { font-size: 13px; color: var(--muted); }
 
 /* footer nav */
@@ -228,11 +228,33 @@ svg.c .bar.gap { fill: var(--warn); }
 }
 @media (prefers-reduced-motion: no-preference) { .page { animation: rise .25s ease-out; } @keyframes rise { from { transform: translateY(6px); } to { transform: none; } } }
 @media (prefers-reduced-motion: reduce) { .bar-track i { transition: none; } }
+
+/* v3 additions */
+.samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.sample { text-align: left; border: 1.5px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 2px; }
+.sample:hover { border-color: var(--accent); }
+.sample[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.sample b { font-size: 14px; } .sample span { font-size: 12.5px; color: var(--muted); }
+.sample.problem b { color: var(--bad); }
+.errpanel { border: 1.5px solid var(--bad); background: var(--bad-soft); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.warnpanel { border: 1.5px solid var(--warn); background: var(--warn-soft); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.rail .stale { margin-left: auto; font-size: 11px; color: var(--bad); font-weight: 700; }
+details.grp { border-top: 1px solid var(--line); padding-block: 8px; }
+details.grp summary { cursor: pointer; font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+details.grp summary .counter { font-weight: 400; }
+details.grp ul { margin-top: 8px; }
+.kpi .how { border: 0; background: none; color: var(--accent); font-size: 12.5px; padding: 0; text-align: left; text-decoration: underline; }
+.kpi .v.small { font-size: 1.15rem; }
+.drill { border: 1.5px solid var(--accent); border-radius: var(--r); padding: 14px 16px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.disabled-note { font-size: 12.5px; color: var(--muted); }
+.choice .na { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.caveat { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.scope { font-size: 12.5px; color: var(--muted); font-weight: 400; }
 </style>
 
 <header class="topbar">
   <div class="brand"><span class="brand-mark"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 11 L5 7 L8 9 L12 3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Auto Analyst</div>
-  <span class="proto-badge">Prototype v2 · example data</span>
+  <span class="proto-badge">Prototype v3 · example data</span>
   <span class="spacer"></span>
   <div class="seg" role="group" aria-label="How many choices to show"><button id="lvlSimple" data-level="simple">Simple</button><button id="lvlExpert" data-level="expert">Expert</button></div>
   <button class="tb" id="undoBtn">Undo</button>
@@ -247,7 +269,15 @@ svg.c .bar.gap { fill: var(--warn); }
 <div class="toast" id="toast" hidden></div>
 
 <script>
-// ================= Example run (made-up shop orders) =================
+// ================= Helpers =================
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const N = n => Number(n).toLocaleString('en-IN');
+const L = (tag, text, n = 0) => [tag, text, n];
+const C = (v, t, h, log, o = {}) => ({ v, t, h, log, ...o });
+const TAGS = { fix: 'Fixed', flag: 'Marked', drop: 'Removed', keep: 'Kept', find: 'Found' };
+const pct = v => `${v}%`;
+
 const STEPS = [
   { id: 'upload', title: 'Upload files' }, { id: 'usecase', title: 'Use case' }, { id: 'columns', title: 'Check columns' },
   { id: 'goal', title: 'Your goal' }, { id: 'clean', title: 'Clean' }, { id: 'rules', title: 'Business checks' },
@@ -255,240 +285,648 @@ const STEPS = [
   { id: 'analyse', title: 'Analyse' }, { id: 'dashboard', title: 'Dashboard' },
 ];
 
-const OPTIONS = {
-  upload: [
-    { key: 'sheet', label: 'Which sheet?', sub: 'orders file has 2 sheets', choices: [
-      { v: 'orders', t: 'Orders', rec: true, h: 'The first sheet with data. 12,483 rows.', log: ['keep', 'Using the sheet "Orders"'] },
-      { v: 'returns', t: 'Returns', h: 'Only 640 rows. Pick this to study returns.', log: ['keep', 'Using the sheet "Returns"'] } ] },
-    { key: 'header', label: 'Where are the column names?', choices: [
-      { v: 'auto', t: 'Find them for me', rec: true, h: 'Row 1 is a title ("Orders report"). The names are in row 2.', log: ['fix', 'Skipped the title row; column names are in row 2'] },
-      { v: 'row1', t: 'Row 1', h: 'Row 1 only has a title, so this would give wrong names.', log: ['keep', 'Column names taken from row 1'] } ] },
-    { key: 'junk', label: 'Rows that are not data', sub: '1 "Grand Total" row, 2 empty rows', choices: [
-      { v: 'drop', t: 'Remove them', rec: true, h: 'A total row would count every order twice.', log: ['drop', 'Removed 1 "Grand Total" row and 2 empty rows'] },
-      { v: 'keep', t: 'Keep them', h: 'Totals will be wrong.', log: ['keep', 'Kept the total row and empty rows'] } ] },
-    { key: 'join', label: 'Joining the two files', sub: 'matched on customer_id', when: () => state.second, choices: [
-      { v: 'all', t: 'Keep all orders', rec: true, h: '97% of orders found their customer. 374 orders without a match are kept with blank customer details.', log: ['fix', 'Joined customers.csv on customer_id (97% matched, 374 kept without match)'] },
-      { v: 'matched', t: 'Only matched orders', h: 'Removes 374 orders that have no customer record.', log: ['drop', 'Joined customers.csv; removed 374 orders with no customer match'] } ] },
-  ],
-  usecase: [
-    { key: 'case', label: 'What kind of data is this?', sub: 'sets good starting choices for you', choices: [
-      { v: 'auto', t: 'Let the app decide', rec: true, h: 'Looks like sales orders: it has order dates, amounts, regions and order status.', log: ['keep', 'Use case: Sales orders (suggested by the app)'] },
-      { v: 'sales', t: 'Sales', h: 'Revenue, orders, products, regions.', log: ['keep', 'Use case: Sales'] },
-      { v: 'marketing', t: 'Marketing funnel', h: 'Visits, sign-ups, campaigns, conversion.', log: ['keep', 'Use case: Marketing funnel'] },
-      { v: 'churn', t: 'Customers leaving', h: 'Who stops buying, and why.', log: ['keep', 'Use case: Customers leaving'] },
-      { v: 'hr', t: 'People / HR', h: 'Hiring, attrition, salaries.', log: ['keep', 'Use case: People / HR'] },
-      { v: 'finance', t: 'Finance', h: 'Costs, budgets, profit.', log: ['keep', 'Use case: Finance'] },
-      { v: 'survey', t: 'Survey', h: 'Ratings and answers from forms.', log: ['keep', 'Use case: Survey'] },
-      { v: 'ops', t: 'Operations', h: 'Delivery times, stock, tickets.', log: ['keep', 'Use case: Operations'] } ] },
-    { key: 'level', label: 'How much control do you want?', choices: [
-      { v: 'simple', t: 'Simple', rec: true, h: 'Only the main choices. Everything else uses the recommended setting.', log: null },
-      { v: 'expert', t: 'Expert', h: 'Shows every fine-tuning choice, marked "Expert".', log: ['keep', 'Expert mode on: all fine-tuning choices shown'] } ] },
-  ],
-  columns: [
-    { key: 'fy', label: 'Your financial year starts in', choices: [
-      { v: 'apr', t: 'April', rec: true, h: 'Usual in India. "FY 2026-27" runs April 2026 to March 2027.', log: ['keep', 'Financial year starts in April'] },
-      { v: 'jan', t: 'January', h: 'Calendar year.', log: ['keep', 'Financial year starts in January'] } ] },
-    { key: 'week', label: 'Weeks start on', expert: true, choices: [
-      { v: 'mon', t: 'Monday', rec: true, h: 'Used for weekly totals.', log: null }, { v: 'sun', t: 'Sunday', h: 'Used for weekly totals.', log: null } ] },
-    { key: 'pii', label: 'Personal details found', sub: 'customer_email, customer_phone', choices: [
-      { v: 'mask', t: 'Hide them', rec: true, h: 'Shown as r****@gmail.com. Still counts customers correctly. Never sent to the AI.', log: ['fix', 'Hid emails and phone numbers (2 columns)'] },
-      { v: 'remove', t: 'Remove the columns', h: 'Safest if you share the results widely.', log: ['drop', 'Removed customer_email and customer_phone'] },
-      { v: 'keep', t: 'Keep as is', h: 'Only if you are allowed to use them. Never sent to the AI.', log: ['keep', 'Kept emails and phone numbers visible'] } ] },
-  ],
-  clean: [
-    { key: 'blanks', multi: true, label: 'What counts as a blank?', sub: 'found these "blank-looking" values', choices: [
-      { v: 'empty', t: 'Empty cells', rec: true, h: '', log: null },
-      { v: 'na', t: '"NA", "N/A", "null"', rec: true, h: '', log: ['fix', 'Treated 302 cells written "NA", "N/A" or "null" as blank'] },
-      { v: 'dash', t: '"-"', rec: true, h: '', log: ['fix', 'Treated 116 cells written "-" as blank'] },
-      { v: '999', t: '999', h: '', log: ['fix', 'Treated 14 cells with 999 as blank'] },
-      { v: 'zero', t: '0', h: '', log: ['flag', 'Treated 1,920 zeros as blank (check this, zero is often a real value)'] } ] },
-    { key: 'dup', label: 'What counts as a copy?', sub: '312 exact copies, 28 more share an order ID', choices: [
-      { v: 'exact', t: 'Exact same row', rec: true, h: 'Two rows are copies only if every value matches. Safest choice.', log: ['drop', 'Removed 312 rows that were exact copies'] },
-      { v: 'orderid', t: 'Same order ID', h: 'Rows with the same order ID count as copies even if other values differ.', log: ['drop', 'Removed 340 rows that shared an order ID'] },
-      { v: 'keep', t: 'Keep every row', h: 'Nothing is removed. Totals may count some orders twice.', log: ['keep', 'Kept all rows (312 copies stay in)'] } ] },
-    { key: 'dupKeep', label: 'Which copy to keep?', expert: true, choices: [
-      { v: 'first', t: 'The first one', rec: true, h: 'Keeps the row that appears first in the file.', log: null },
-      { v: 'last', t: 'The last one', h: 'Keeps the most recent row. Good when later rows are corrections.', log: null } ] },
-    { key: 'num', label: 'Blank numbers', sub: 'age: 774 blanks (6.2%)', choices: [
-      { v: 'median', t: 'Middle value', rec: true, h: 'Fills blanks with the middle age (31). Not pulled up by a few very large values.', log: ['fix', 'Filled 774 blank ages with the middle value'] },
-      { v: 'mean', t: 'Average', h: 'Fills blanks with the average age (33.4). Fine when there are no extreme values.', log: ['fix', 'Filled 774 blank ages with the average'] },
-      { v: 'similar', t: 'Copy from similar rows', h: 'Guesses each blank from rows that look alike. Slower, often more accurate.', log: ['fix', 'Filled 774 blank ages using similar rows'] },
-      { v: 'drop', t: 'Remove those rows', h: 'Loses 6.2% of the data.', log: ['drop', 'Removed 774 rows with a blank age'] } ] },
-    { key: 'numGroup', label: 'Fill blanks using', expert: true, choices: [
-      { v: 'all', t: 'All rows', rec: true, h: 'One value for everyone.', log: null },
-      { v: 'region', t: 'Each region separately', h: 'Middle age of the North for North rows, and so on. Better when groups differ.', log: ['fix', 'Blank ages filled separately for each region'] } ] },
-    { key: 'mark', label: 'Mark filled values', expert: true, choices: [
-      { v: 'on', t: 'Yes, add a column', rec: true, h: 'Adds age_was_blank, so you can always tell real values from filled ones.', log: ['flag', 'Added a column marking which ages were filled'] },
-      { v: 'off', t: 'No', h: 'Filled values look like real ones.', log: null } ] },
-    { key: 'cat', label: 'Blank categories', sub: 'city: 225 blanks (1.8%)', choices: [
-      { v: 'frequent', t: 'Most common value', rec: true, h: 'Fills blanks with the most common city (Mumbai).', log: ['fix', 'Filled 225 blank cities with the most common city'] },
-      { v: 'unknown', t: 'Mark as "Unknown"', h: 'Keeps it honest: these rows show up as a separate "Unknown" group.', log: ['fix', 'Marked 225 blank cities as "Unknown"'] },
-      { v: 'drop', t: 'Remove those rows', h: 'Loses 1.8% of the data.', log: ['drop', 'Removed 225 rows with a blank city'] } ] },
-    { key: 'spell', label: 'Same thing, spelled differently', sub: 'Mumbai / mumbai / Bombay · Bengaluru / Bangalore', choices: [
-      { v: 'merge', t: 'Merge them', rec: true, h: 'Uses one name for each place. You can see and undo every merge.', log: ['fix', 'Merged 5 spellings into 2 cities (481 cells)'] },
-      { v: 'leave', t: 'Leave as is', h: 'Mumbai will appear three times in charts.', log: ['keep', 'Left city spellings as they are'] } ] },
-    { key: 'empty', label: 'Mostly empty columns', sub: 'discount: 64% blank', choices: [
-      { v: 'drop', t: 'Remove if more than 60% blank', rec: true, h: 'A column this empty usually misleads more than it helps.', log: ['drop', 'Removed the discount column (64% blank)'] },
-      { v: 'keep', t: 'Keep it', h: 'Kept as is. Charts of discount will use only 36% of rows.', log: ['keep', 'Kept the discount column (64% blank)'] } ] },
-    { key: 'out', label: 'Unusual order values', sub: '87 values far above the rest', choices: [
-      { v: 'flag', t: 'Mark them, keep them', rec: true, h: 'Adds a column saying which rows look unusual. Nothing is changed. Big real orders stay.', log: ['flag', 'Marked 87 unusual order values in a new column'] },
-      { v: 'cap', t: 'Pull down to a limit', h: 'Values above ₹18,400 are set to ₹18,400.', log: ['fix', 'Pulled 87 unusual order values down to ₹18,400'] },
-      { v: 'drop', t: 'Remove those rows', h: 'Big real orders would be lost too.', log: ['drop', 'Removed 87 rows with unusual order values'] } ] },
-    { key: 'outHow', label: 'How strict to be about "unusual"', expert: true, choices: [
-      { v: 'normal', t: 'Normal (1.5 × spread)', rec: true, h: 'The usual rule. Finds 87 values.', log: null },
-      { v: 'loose', t: 'Only extreme (3 × spread)', h: 'Finds 21 values.', log: null },
-      { v: 'group', t: 'Within each category', h: 'An ₹18,000 TV is normal; an ₹18,000 phone cover is not.', log: null } ] },
-    { key: 'trim', label: 'Extra spaces in text', sub: '1,204 cells', choices: [
-      { v: 'trim', t: 'Remove extra spaces', rec: true, h: '"Pune " and "Pune" become the same city.', log: ['fix', 'Removed extra spaces in 1,204 cells'] },
-      { v: 'leave', t: 'Leave as is', h: 'Some cities may appear twice in charts.', log: ['keep', 'Left extra spaces in text'] } ] },
-  ],
-  rules: [
-    { key: 'r1', label: 'Order value must be above ₹0', sub: '23 rows break this · they look like refunds', choices: [
-      { v: 'mark', t: 'Mark them', rec: true, h: 'Kept, but left out of revenue. Shown in the check report.', log: ['flag', '23 orders with value ₹0 or less marked and left out of revenue'] },
-      { v: 'remove', t: 'Remove them', h: 'Gone from every part of the analysis.', log: ['drop', 'Removed 23 orders with value ₹0 or less'] },
-      { v: 'ignore', t: 'Allow them', h: 'Refunds will lower revenue.', log: ['keep', 'Allowed 23 orders with value ₹0 or less'] } ] },
-    { key: 'r2', label: 'Delivery date must be on or after order date', sub: '41 rows break this', choices: [
-      { v: 'mark', t: 'Mark them', rec: true, h: 'Probably typing mistakes. Left out of delivery-time numbers only.', log: ['flag', '41 rows delivered before ordered: marked'] },
-      { v: 'blank', t: 'Blank the delivery date', h: 'Treated as unknown delivery date.', log: ['fix', '41 impossible delivery dates set to blank'] },
-      { v: 'ignore', t: 'Allow them', h: 'Delivery times will include negative days.', log: ['keep', 'Allowed 41 rows delivered before ordered'] } ] },
-    { key: 'r3', label: 'Age must be between 10 and 100', sub: '9 rows break this (ages 0, 150, 999)', choices: [
-      { v: 'blank', t: 'Treat as blank, then fill', rec: true, h: 'These are typing mistakes. They get filled like other blanks.', log: ['fix', '9 impossible ages treated as blank and filled'] },
-      { v: 'remove', t: 'Remove them', h: 'Removes 9 rows.', log: ['drop', 'Removed 9 rows with impossible ages'] },
-      { v: 'ignore', t: 'Allow them', h: 'Average age will be wrong.', log: ['keep', 'Allowed 9 impossible ages'] } ] },
-    { key: 'r4', label: 'No orders dated in the future', sub: '3 rows dated 2027', choices: [
-      { v: 'remove', t: 'Remove them', rec: true, h: 'Almost always a typing mistake.', log: ['drop', 'Removed 3 orders dated in the future'] },
-      { v: 'mark', t: 'Mark them', h: 'Kept and marked.', log: ['flag', 'Marked 3 orders dated in the future'] } ] },
-  ],
-  shape: [
-    { key: 'dateRead', label: 'How should 04/05/2026 be read?', sub: 'order_date uses 3 styles; 2,014 cells are Excel day numbers', choices: [
-      { v: 'dayfirst', t: 'Day first (4 May)', rec: true, h: 'Most rows already look day-first (some days are above 12).', log: ['fix', 'Read 3 date styles and Excel day numbers in order_date, day first'] },
-      { v: 'monthfirst', t: 'Month first (5 April)', h: 'Pick this if the file came from a US system.', log: ['fix', 'Read 3 date styles and Excel day numbers in order_date, month first'] } ] },
-    { key: 'dateOut', label: 'Show dates as', choices: [
-      { v: 'iso', t: '2026-05-04', rec: true, h: 'Sorts correctly everywhere and never gets confused.', log: ['fix', 'Changed all dates to the style 2026-05-04'] },
-      { v: 'dmy', t: '04-05-2026', h: 'Common in India and Europe.', log: ['fix', 'Changed all dates to the style 04-05-2026'] },
-      { v: 'mdy', t: '05/04/2026', h: 'Common in the US.', log: ['fix', 'Changed all dates to the style 05/04/2026'] },
-      { v: 'long', t: '4 May 2026', h: 'Easiest to read in reports.', log: ['fix', 'Changed all dates to the style 4 May 2026'] } ] },
-    { key: 'tz', label: 'Time zone', expert: true, choices: [
-      { v: 'none', t: 'As in the file', rec: true, h: 'The file has dates only, no times.', log: null },
-      { v: 'ist', t: 'India (IST)', h: 'Converts times to IST.', log: ['fix', 'Converted times to IST'] } ] },
-    { key: 'numtext', label: 'Numbers written as text', sub: '96 values like "₹1,25,000" or "(1,200)"', choices: [
-      { v: 'fix', t: 'Turn into numbers', rec: true, h: '"₹1,25,000" becomes 125000 and "(1,200)" becomes −1200.', log: ['fix', 'Turned 96 text values like "₹1,25,000" into numbers'] },
-      { v: 'leave', t: 'Leave as is', h: 'These 96 orders will be left out of totals.', log: ['keep', 'Left 96 number values as text'] } ] },
-    { key: 'names', label: 'Column names', choices: [
-      { v: 'clean', t: 'Simple style', rec: true, h: '"Order Value" becomes order_value. Easier to work with.', log: ['fix', 'Renamed 9 columns to a simple style'] },
-      { v: 'keep', t: 'Keep original', h: 'Names stay exactly as in your file.', log: ['keep', 'Kept the original column names'] } ] },
-    { key: 'exclude', multi: true, label: 'Leave out these rows', choices: [
-      { v: 'test', t: 'Test orders (12)', rec: true, h: '', log: ['drop', 'Left out 12 test orders (customer ID starts with TEST)'] },
-      { v: 'cancel', t: 'Cancelled orders (230)', h: '', log: ['drop', 'Left out 230 cancelled orders'] },
-      { v: 'none', t: 'Nothing else', rec: true, h: '', log: null } ] },
-    { key: 'calc', label: 'Add a calculated column', choices: [
-      { v: 'none', t: 'None', h: 'No extra columns.', log: null },
-      { v: 'unit', t: 'unit_price = order_value ÷ quantity', rec: true, h: 'Suggested: helps tell "fewer orders" apart from "cheaper orders".', log: ['fix', 'Added unit_price = order_value ÷ quantity'] },
-      { v: 'days', t: 'delivery_days = delivery − order date', h: 'How long delivery took.', log: ['fix', 'Added delivery_days = delivery_date − order_date'] } ] },
-  ],
-  explore: [
-    { key: 'cols', label: 'Which columns to look at', choices: [
-      { v: 'all', t: 'All useful columns', rec: true, h: '13 columns. Labels like order_id are skipped.', log: ['find', 'Looked at 13 useful columns'] },
-      { v: 'pick', t: 'Let me pick', h: 'In the real app you tick the columns you want.', log: ['find', 'Looked at the columns you picked'] } ] },
-    { key: 'charts', label: 'How many charts', choices: [
-      { v: '12', t: 'Top 12', rec: true, h: 'The 12 charts that show the most.', log: ['find', 'Made the 12 most useful charts'] },
-      { v: '6', t: 'Top 6', h: 'A short summary.', log: ['find', 'Made the 6 most useful charts'] },
-      { v: 'all', t: 'Every chart (38)', h: 'Everything. Takes longer to read.', log: ['find', 'Made every chart (38)'] } ] },
-    { key: 'many', label: 'Categories with many values', sub: 'city has 214 values', expert: true, choices: [
-      { v: 'top', t: 'Top 10 + "Other"', rec: true, h: 'Charts stay readable.', log: null },
-      { v: 'all', t: 'Show all', h: 'Charts get crowded.', log: null } ] },
-  ],
-  features: [
-    { key: 'dateParts', label: 'Split dates into parts', choices: [
-      { v: 'on', t: 'Yes', rec: true, h: 'Adds month, weekday, weekend and financial-year columns, so patterns like "weekends sell more" can show up.', log: ['fix', 'Added month, weekday, weekend and financial-year columns'] },
-      { v: 'off', t: 'No', h: 'Dates stay as one column.', log: ['keep', 'Dates left as one column'] } ] },
-    { key: 'ids', label: 'Label-only columns', sub: 'order_id, customer_id', choices: [
-      { v: 'aside', t: 'Set them aside', rec: true, h: 'They name rows but say nothing about why revenue changes.', log: ['keep', 'Set aside order_id and customer_id (labels only)'] },
-      { v: 'keep', t: 'Use them', h: 'Rarely useful, can confuse the cause finding.', log: ['keep', 'Kept order_id and customer_id in the analysis'] } ] },
-    { key: 'select', label: 'Which columns matter for revenue', choices: [
-      { v: 'auto', t: 'Rank them for me', rec: true, h: 'Top three: region, channel, category.', log: ['find', 'Ranked columns: region, channel and category matter most'] },
-      { v: 'manual', t: 'I will choose', h: 'In the real app you tick the columns.', log: ['find', 'Using the columns you chose'] } ] },
-    { key: 'twins', label: 'Columns that say the same thing', sub: 'region and state', expert: true, choices: [
-      { v: 'one', t: 'Keep one', rec: true, h: 'Keeps region (fewer values, easier to read).', log: ['keep', 'Kept region, set aside state (same information)'] },
-      { v: 'both', t: 'Keep both', h: 'Causes may be split between the two.', log: null } ] },
-  ],
-  analyse: [
-    { key: 'kinds', multi: true, label: 'What to work out', choices: [
-      { v: 'describe', t: 'What happened', rec: true, h: 'Totals, trends and top groups.', log: ['find', 'Revenue fell ₹6.6L (−13.7%) from April to May'] },
-      { v: 'cause', t: 'Why it happened', rec: true, h: 'Which groups explain the change.', log: ['find', 'Found 3 likely causes of the drop'] },
-      { v: 'funnel', t: 'Where orders drop off', rec: true, h: 'Uses the status column: Placed → Paid → Shipped → Delivered.', log: ['find', 'Biggest drop-off: Placed → Paid (14% lost in May)'] },
-      { v: 'unusual', t: 'Unusual days', rec: true, h: 'Days that look very different from normal.', log: ['flag', 'Found 2 days with no orders at all (18 and 19 May)'] },
-      { v: 'advise', t: 'What to do next', rec: true, h: 'Suggestions, each linked to its evidence.', log: ['find', '2 suggestions written'] },
-      { v: 'whatif', t: 'What-if', rec: true, h: 'Try "what if this number changed" on the dashboard.', log: ['find', 'Built a what-if for payment success'] },
-      { v: 'compare', t: 'Compare two groups', h: 'Checks whether two groups really differ, e.g. App vs Website.', log: ['find', 'Compared App and Website orders'] },
-      { v: 'cohort', t: 'Do customers come back?', h: 'Groups customers by their first month and tracks repeat buying.', log: ['find', '31% of January’s new customers bought again by May'] },
-      { v: 'pareto', t: 'The few that matter most', h: 'Which small set of products or cities brings most of the revenue.', log: ['find', 'Top 20% of cities bring 74% of revenue'] } ] },
-    { key: 'measure', label: 'How to measure revenue', choices: [
-      { v: 'total', t: 'Total', rec: true, h: 'Sum of order_value for paid orders.', log: null },
-      { v: 'avg', t: 'Average per order', h: 'Looks at order size, not volume.', log: ['find', 'Measured revenue as average per order'] } ] },
-    { key: 'period', label: 'Compare which months', choices: [
-      { v: 'latest', t: 'May vs April', rec: true, h: 'The latest month against the one before.', log: null },
-      { v: 'q', t: 'Last 2 months vs 2 before', h: 'Smoother, less affected by one odd month.', log: ['find', 'Compared Apr–May with Feb–Mar'] },
-      { v: 'yoy', t: 'May vs May last year', h: 'Not possible: the file has no 2025 data.', disabled: true, log: null } ] },
-    { key: 'minGroup', label: 'Smallest group to trust', expert: true, choices: [
-      { v: '30', t: '30 orders', rec: true, h: 'Groups with fewer orders are not used for conclusions. 3 cities skipped.', log: ['keep', 'Skipped 3 cities with fewer than 30 orders (too few to trust)'] },
-      { v: '10', t: '10 orders', h: 'More groups, more chance of false patterns.', log: ['flag', 'Using groups with as few as 10 orders (less reliable)'] },
-      { v: '100', t: '100 orders', h: 'Very safe; 41 cities skipped.', log: ['keep', 'Skipped 41 cities with fewer than 100 orders'] } ] },
-  ],
+const ANALYSES = [
+  ['describe', 'What happened', 'Totals, trends and top groups.'],
+  ['cause', 'Why it happened', 'Which groups or factors explain the change. Splits "mix change" from "real change".'],
+  ['funnel', 'Where people drop off', 'Step-by-step conversion.'],
+  ['attribution', 'Which channel gets credit', 'Gives credit for each sale to marketing channels.'],
+  ['cohort', 'Do they come back / stay', 'Groups people by when they started and tracks them over time.'],
+  ['segments', 'Groups of similar customers', 'Finds natural groups, like "loyal" or "at risk".'],
+  ['target', 'Actual vs target or budget', 'Shows where you are above or below plan.'],
+  ['forecast', 'What happens next', 'A forecast with a likely range.'],
+  ['pareto', 'The few that matter most', 'Which small set brings most of the total (80/20).'],
+  ['unusual', 'Unusual days and spikes', 'Days or values far from normal.'],
+  ['compare', 'Compare two groups fairly', 'Tests whether a difference is real or chance.'],
+  ['text', 'What people wrote', 'Themes and feeling in comments.'],
+  ['sla', 'Time and service targets', 'How often time targets are met, and how long the slowest cases take.'],
+  ['whatif', 'What-if', 'Try "what if this number changed".'],
+  ['advise', 'What to do next', 'Suggestions, each linked to its evidence.'],
+];
+
+// Rule helper: a business check with standard actions
+function R(key, label, sub, n, rec = 'mark', acts = ['mark', 'remove', 'ignore']) {
+  const A = {
+    mark: C('mark', 'Mark them', 'Kept and marked in the check report.', L('flag', `${N(n)} rows break "${label}": marked`)),
+    remove: C('remove', 'Remove them', `Removes ${N(n)} rows.`, L('drop', `Removed ${N(n)} rows that break "${label}"`, n)),
+    blank: C('blank', 'Treat as blank', 'Treated like other blanks.', L('fix', `${N(n)} values that break "${label}" set to blank`)),
+    ignore: C('ignore', 'Allow them', 'Nothing changes.', L('keep', `Allowed ${N(n)} rows that break "${label}"`)),
+  };
+  return { key, label, sub, choices: acts.map(a => ({ ...A[a], rec: a === rec })) };
+}
+const MTD = (end, cur, prev) => ({ key: 'mtd', label: `The latest month is not finished (data ends ${end})`, sub: 'how to compare it', choices: [
+  C('same', `Same days: ${cur} vs ${prev}`, 'Fair comparison: the same number of days in both periods.', L('find', `Compared ${cur} with ${prev} (same days)`), { rec: true }),
+  C('full', 'Only finished months', 'Leaves out the current month.', L('find', 'Compared finished months only')),
+  C('scale', 'Previous full month, per day', 'Compares daily averages.', L('find', 'Compared daily averages with the previous full month')),
+] });
+
+// ================= Use-case packs =================
+const PACKS = {
+sales: {
+  name: 'Sales / orders', short: 'Sales', file: 'orders_jan_may_2026.xlsx', size: '1.8 MB', rows: 12483, time: true, allowSecond: true,
+  detect: 'order dates, amounts, regions and order status',
+  cols: [['order_id', 'Label', '0%', 'ORD-104233'], ['order_date', 'Date', '0%', '04/05/2026 · 45781'], ['customer_id', 'Label', '0%', 'C-55821'],
+    ['customer_email', 'Personal', '0%', 'riya.k@gmail.com'], ['customer_phone', 'Personal', '0.4%', '98xxxxxx21'], ['age', 'Number', '6.2%', '34'],
+    ['city', 'Category', '1.8%', 'Pune'], ['state', 'Category', '0%', 'Maharashtra'], ['region', 'Category', '0%', 'North'], ['channel', 'Category', '0%', 'App'],
+    ['category', 'Category', '0%', 'Electronics'], ['quantity', 'Number', '0%', '2'], ['Order Value', 'Number to measure', '0%', '₹1,250'],
+    ['discount', 'Number', '64.0%', '10'], ['status', 'Category', '0%', 'Delivered'], ['delivery_date', 'Date', '3.1%', '2026-05-09'], ['currency', 'Ignore', '0%', 'INR (same in every row)']],
+  facts: [['12,480', 'data rows'], ['17', 'columns'], ['312', 'exact copies', 1], ['418', 'hidden blanks (NA, -)', 1], ['87', 'unusual values', 1], ['2', 'personal-detail columns', 1]],
+  issues: [['fix', 'Row 1 is a title, not column names'], ['drop', 'Last row is a "Grand Total" row; 2 rows are empty'], ['flag', 'order_date mixes 3 date styles and Excel day numbers (45781)'], ['flag', 'Amounts written as text: "₹1,25,000", "(1,200)"'], ['keep', 'Some cells are Excel formulas; their results are used']],
+  V: { sheets: ['Orders', 'Returns'], titleRow: true, junk: { n: 3, text: '1 "Grand Total" row and 2 empty rows' },
+    blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"NA", "N/A", "null"', rec: 1, n: 302 }, { v: 'dash', t: '"-"', rec: 1, n: 116 }, { v: '999', t: '999', n: 14 }, { v: 'zero', t: '0', n: 1920, warn: 1 }],
+    blanksHelp: 'Values you tick are treated as "no value". Zero is usually a real number, so it is off.',
+    dup: { exact: 312, key: 'order ID', keyN: 340, rec: 'exact' }, num: { col: 'age', n: 774, pct: '6.2%', med: '31', mean: '33.4' }, groupCol: 'region',
+    cat: { col: 'city', n: 225, pct: '1.8%', top: 'Mumbai' }, spell: { text: 'Mumbai / mumbai / Bombay · Bengaluru / Bangalore', n: 5, into: 2, cells: 481 },
+    empty: { col: 'discount', pct: 64 }, out: { col: 'order value', n: 87, cap: '₹18,400', loose: 21, hint: 'An ₹18,000 TV is normal; an ₹18,000 phone cover is not.' },
+    trim: 1204, dateMix: { col: 'order_date', text: '3 styles; 2,014 cells are Excel day numbers' }, numtext: { n: 96, ex: '"₹1,25,000" or "(1,200)"' }, rename: 9,
+    ids: 'order_id, customer_id', target: 'revenue', top3: 'region, channel, category', twins: 'region and state', pii: 'customer_email, customer_phone', usable: 13, charts: 38 },
+  exclude: [{ v: 'test', t: 'Test orders (12)', rec: 1, n: 12, log: 'Left out 12 test orders (customer ID starts with TEST)' }, { v: 'cancel', t: 'Cancelled orders (230)', n: 230, log: 'Left out 230 cancelled orders' }],
+  calc: [{ v: 'unit', t: 'unit_price = order_value ÷ quantity', rec: 1, h: 'Helps tell "fewer orders" apart from "cheaper orders".' }, { v: 'days', t: 'delivery_days = delivery − order date', h: 'How long delivery took.' }],
+  rules: [R('r1', 'Order value must be above ₹0', '23 rows · they look like refunds', 23), R('r2', 'Delivery date on or after order date', '41 rows', 41, 'mark', ['mark', 'blank', 'ignore']),
+    R('r3', 'Age between 10 and 100', '9 rows (ages 0, 150, 999)', 9, 'blank', ['blank', 'remove', 'ignore']), R('r4', 'No orders dated in the future', '3 rows dated 2027', 3, 'remove', ['remove', 'mark'])],
+  ruleCols: ['quantity', 'order_value', 'age', 'delivery_days'],
+  extra: {
+    goal: [
+      { key: 'revdef', label: 'What counts as revenue?', choices: [
+        C('net', 'After discounts, before returns', 'The usual sales view.', L('keep', 'Revenue = order value after discounts, before returns'), { rec: true }),
+        C('gross', 'Before discounts', 'List-price view. Looks bigger.', L('keep', 'Revenue = order value before discounts')),
+        C('netret', 'After discounts and returns', 'The finance view. Smallest number.', L('keep', 'Revenue = after discounts and returns')) ] },
+      { key: 'gst', label: 'GST (tax)', choices: [C('ex', 'Leave GST out', 'Most sales reports exclude tax.', L('keep', 'Amounts exclude GST'), { rec: true }), C('in', 'Include GST', 'What the customer paid.', L('keep', 'Amounts include GST'))] },
+      { key: 'target', label: 'Monthly revenue target', choices: [C('none', 'No target', 'You can add one later.', null, { rec: true }), C('typed', 'Type a target: ₹45L', 'Shows actual vs target on the dashboard.', L('keep', 'Monthly target ₹45L')), C('file', 'Upload a targets file', 'One row per month and region.', L('keep', 'Targets from targets file'))] } ],
+    analyse: [
+      { key: 'measure', need: 'cause', label: 'How to measure revenue', choices: [C('total', 'Total', 'Sum of revenue.', null, { rec: true }), C('avg', 'Average per order', 'Order size, not volume.', L('find', 'Measured as average per order')), C('rate', 'Share of orders paid (a rate)', 'Uses the "mix change vs real change" split.', L('find', 'Measured the paid rate, split into mix and real change'))] },
+      { key: 'fsteps', need: 'funnel', label: 'Steps (from the status column)', choices: [C('4', 'Placed → Paid → Shipped → Delivered', 'Found these 4 statuses in order.', null, { rec: true }), C('2', 'Placed → Delivered', 'Only start and end.', null)] },
+      { key: 'period', label: 'Compare which months', sub: 'data ends 31 May (May is complete)', choices: [C('latest', 'May vs April', 'The latest month against the one before.', null, { rec: true }), C('q', 'Apr–May vs Feb–Mar', 'Smoother.', L('find', 'Compared Apr–May with Feb–Mar')), C('yoy', 'May vs May last year', 'Not possible: no 2025 data.', null, { disabled: true })] } ],
+  },
+  analyses: ['describe', 'cause', 'funnel', 'cohort', 'segments', 'target', 'forecast', 'pareto', 'unusual', 'compare', 'whatif', 'advise'],
+  recA: ['describe', 'cause', 'funnel', 'unusual', 'whatif', 'advise'],
+  na: { attribution: 'Needs a marketing source column (utm_source)', text: 'No comments column', sla: 'No service time columns' },
+  alog: { describe: 'Revenue fell ₹6.6L (−13.7%) from April to May', cause: 'Found 3 likely causes of the drop', funnel: 'Biggest drop-off: Placed → Paid (14% lost in May)', unusual: 'Found 2 days with no orders (18 and 19 May)', cohort: '31% of January’s new customers bought again by May', segments: 'Found 4 customer groups', target: 'May reached 92% of target', forecast: 'June forecast ₹43–47L', pareto: 'Top 20% of cities bring 74% of revenue', compare: 'Compared App and Website orders', whatif: 'Built a what-if for payment success', advise: '2 suggestions written' },
+  goals: ['Why did revenue drop in May?', 'Which region sells the most?', 'Where do orders get stuck?'],
+  understood: [['Look at', 'Revenue: total of order_value, paid orders only'], ['Compare', 'May 2026 with April 2026'], ['Break down by', 'region, channel, category'], ['Work out', 'What happened · Why · Where orders drop off · Unusual days · What to do']],
+  lists: { target: ['order_value (revenue)', 'quantity', 'number of orders'], measure: ['Total', 'Average', 'Count', 'Rate (share of orders paid)'] },
+  explore: ['May is the first month revenue went down this year.', 'App orders grew from 48% to 61% of all orders.', 'Order value and quantity move together strongly.', 'No orders at all on 18 and 19 May.'],
+  sample: null, // sales uses the live before/after preview
+},
+
+marketing: {
+  name: 'Marketing funnel / website events', short: 'Marketing', file: 'web_events_oct_2026.csv', size: '61 MB', rows: 412380, time: true,
+  detect: 'one row per event with user_id, event_name, timestamp and utm_source',
+  cols: [['event_id', 'Label', '0%', 'e-88f1…'], ['user_id', 'Label', '0%', 'u-20931'], ['session_id', 'Label', '0.2%', 's-77a2'], ['event_name', 'Category', '0%', 'add_to_cart'],
+    ['timestamp', 'Date', '0%', '2026-10-14T18:02:11Z'], ['utm_source', 'Category', '2.0%', 'instagram'], ['utm_campaign', 'Category', '5.4%', 'Diwali_Sale'], ['landing_page', 'Category', '0%', '/offers-a'],
+    ['device', 'Category', '0%', 'Android'], ['country', 'Category', '0.1%', 'IN'], ['ip_address', 'Personal', '0%', '49.36.x.x'], ['purchase_value', 'Number to measure', '99.7%', '2,399']],
+  facts: [['412,380', 'events'], ['48,200', 'people'], ['3,912', 'double-fired events', 1], ['412', 'bot-like sessions', 1], ['8,420', '"(not set)" values', 1], ['UTC', 'time zone in file', 1]],
+  issues: [['flag', 'Times are in UTC; your business runs on IST'], ['flag', 'Some events fire twice within 2 seconds (tracking bug)'], ['flag', '412 sessions with 200+ events a minute look like bots'], ['keep', '"(direct)" is a real channel (people typing your address), not a blank']],
+  V: { blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'notset', t: '"(not set)"', rec: 1, n: 8420 }, { v: 'direct', t: '"(direct)"', n: 61200, warn: 1 }],
+    blanksHelp: '"(not set)" means the tracker lost the source. "(direct)" is a real channel, so it is not a blank.',
+    dup: { exact: 1240, key: 'user + event within 2 seconds', keyN: 3912, rec: 'key' }, cat: { col: 'utm_campaign', n: 22100, pct: '5.4%', top: 'Diwali_Sale', rec: 'unknown', unknownText: '"No campaign"' },
+    spell: { text: 'Diwali_Sale / diwali sale / DIWALI-SALE', n: 7, into: 3, cells: 18240 }, trim: 2310,
+    ids: 'user_id, session_id, event_id', target: 'purchase conversion', top3: 'utm_source, device, landing_page', pii: 'ip_address', usable: 8, charts: 24 },
+  exclude: [{ v: 'office', t: 'Our own team’s visits (office IP): 3,120', rec: 1, n: 3120, log: 'Left out 3,120 events from the office network' }, { v: 'testutm', t: 'Test campaign "test_utm": 410', rec: 1, n: 410, log: 'Left out 410 test-campaign events' }],
+  calc: [{ v: 'ttp', t: 'days_to_purchase (first visit → purchase)', rec: 1, h: 'Shows how long people take to decide.' }],
+  rules: [R('m1', 'Purchase must come after sign-up for the same person', '284 people', 284), R('m2', 'Purchase value above ₹0 on purchase events', '37 events', 37, 'remove', ['remove', 'mark', 'ignore'])],
+  ruleCols: ['purchase_value', 'timestamp', 'event_name'],
+  extra: {
+    goal: [{ key: 'convdef', label: 'Conversion means', choices: [C('people', 'People who bought ÷ people who visited', 'The usual definition.', L('keep', 'Conversion = buyers ÷ visitors'), { rec: true }), C('visits', 'Visits with a purchase ÷ all visits', 'Lower; counts repeat visits.', L('keep', 'Conversion = visits with a purchase ÷ visits'))] }],
+    clean: [{ key: 'bots', label: 'Bot-like traffic', sub: '412 sessions with 200+ events a minute', choices: [
+      C('remove', 'Remove them', 'Bots add visits that never buy, so conversion looks worse than it is.', L('drop', 'Removed 412 bot-like sessions (38,900 events)', 38900), { rec: true }),
+      C('mark', 'Mark them', 'Kept and marked.', L('flag', 'Marked 412 bot-like sessions')), C('keep', 'Keep them', 'Visits and conversion will be wrong.', L('keep', 'Kept bot-like sessions'))] }],
+    shape: [
+      { key: 'tz', label: 'Times in the file are UTC. Show them in', choices: [C('ist', 'India time (IST)', 'An order at 11pm IST otherwise lands on the next day.', L('fix', 'Converted all times from UTC to IST'), { rec: true }), C('utc', 'Keep UTC', 'Days will not match your business days.', L('keep', 'Kept times in UTC'))] },
+      { key: 'session', label: 'What counts as one visit?', choices: [C('30m', '30 minutes without activity starts a new visit', 'The common web analytics rule.', L('fix', 'Visits: 30 minutes idle starts a new visit'), { rec: true }), C('col', 'Use the session_id column', 'Trust the tracker’s own visits.', L('keep', 'Visits taken from session_id')), C('day', 'One visit per person per day', 'Simplest.', L('fix', 'Visits: one per person per day'))] } ],
+    analyse: [
+      { key: 'fsteps', need: 'funnel', label: 'Funnel steps', sub: 'found 5 events in this order', choices: [C('5', 'Visit → Sign up → Add to cart → Checkout → Purchase', 'All 5 steps.', null, { rec: true }), C('3', 'Visit → Add to cart → Purchase', 'Skips sign-up (guest checkout).', L('find', 'Funnel without sign-up'))] },
+      { key: 'fwin', need: 'funnel', label: 'Count it as converted if they finish within', choices: [C('7d', '7 days', 'Most people decide within a week.', null, { rec: true }), C('visit', 'The same visit', 'Strict: lower conversion.', L('find', 'Funnel window: same visit')), C('30d', '30 days', 'Generous: higher conversion.', L('find', 'Funnel window: 30 days'))] },
+      { key: 'fcount', need: 'funnel', label: 'Count', choices: [C('people', 'People', 'Each person once per step.', null, { rec: true }), C('visits', 'Visits', 'A person can count several times.', L('find', 'Funnel counts visits')), C('events', 'Events', 'Raw clicks. Rarely what you want.', L('flag', 'Funnel counts raw events'))] },
+      { key: 'forder', need: 'funnel', label: 'Must the steps happen in order?', expert: true, choices: [C('strict', 'Yes, in this order', 'Standard.', null, { rec: true }), C('any', 'Any order', 'Counts people who skipped around.', null)] },
+      { key: 'attr', need: 'attribution', label: 'Who gets credit for a purchase?', choices: [C('last', 'Last click', 'The channel just before buying. Common, but favours search.', null, { rec: true }), C('first', 'First click', 'The channel that brought them first. Favours social media.', L('find', 'Credit: first click')), C('linear', 'Shared equally', 'Every channel in the journey gets a share.', L('find', 'Credit: shared equally'))] },
+      { key: 'abpair', need: 'compare', label: 'Which two groups?', choices: [C('ab', 'Landing page A vs B', 'Your A/B test.', null, { rec: true }), C('dev', 'Android vs iPhone', '', L('find', 'Compared Android and iPhone'))] },
+      { key: 'conf', need: 'compare', label: 'How sure must we be?', expert: true, choices: [C('95', '95% (standard)', '', null, { rec: true }), C('90', '90%', 'Finds more differences, more false alarms.', null)] },
+      { key: 'cbasis', need: 'cohort', label: 'Group people by', choices: [C('week', 'Week they signed up', '', null, { rec: true }), C('month', 'Month they signed up', '', null)] },
+      MTD('20 Oct', '1–20 Oct', '1–20 Sep') ],
+  },
+  analyses: ['describe', 'cause', 'funnel', 'attribution', 'cohort', 'segments', 'forecast', 'pareto', 'unusual', 'compare', 'whatif', 'advise'],
+  recA: ['describe', 'cause', 'funnel', 'attribution', 'unusual', 'whatif', 'advise'],
+  na: { target: 'Return on ad spend needs your ad spend file', text: 'No comments column', sla: 'No service time columns' },
+  alog: { describe: 'Purchase conversion fell from 2.5% to 2.1%', cause: '40% of the drop is a mix change (more Instagram visitors)', funnel: 'Biggest drop: Checkout → Purchase on Android', attribution: 'Google search gets 40% of purchases (last click)', cohort: '24% of week-1 sign-ups came back in week 4', segments: 'Found 4 visitor groups', forecast: 'Next 2 weeks: 480–560 purchases', pareto: '3 campaigns bring 70% of purchases', unusual: 'Traffic spike on 14 Oct with 0 purchases', compare: 'Page A vs B: no real difference', whatif: 'Built a what-if for Android checkout', advise: '2 suggestions written' },
+  goals: ['Why are fewer visitors buying?', 'Which channel brings buyers?', 'Did landing page B beat A?'],
+  understood: [['Look at', 'Purchase conversion: people who bought ÷ people who visited'], ['Compare', '1–20 Oct with 1–20 Sep (same days)'], ['Break down by', 'utm_source, device, landing_page'], ['Work out', 'Funnel · Why · Channel credit · Unusual days · What to do']],
+  lists: { target: ['purchase conversion', 'sign-up rate', 'purchases', 'visitors'], measure: ['Rate (people who bought ÷ visitors)', 'Count', 'Total value'] },
+  explore: ['Visitors grew 6%, but purchases fell 11%.', 'Instagram now brings 38% of visitors (was 29%).', 'Android users drop at checkout far more than iPhone users.', 'Traffic tripled on 14 Oct with no purchases.'],
+  sample: { cols: ['user_id', 'event', 'time', 'source'], before: [['u-20931', 'add_to_cart', '2026-10-14T18:02:11Z', 'instagram'], ['u-20931', 'add_to_cart', '2026-10-14T18:02:12Z', 'instagram'], ['u-55102', 'page_view', '2026-10-14T18:02:13Z', '(not set)']], after: [['u-20931', 'add_to_cart', '14 Oct, 11:32 pm IST', 'instagram'], ['u-20931 · removed', 'double-fired', '', ''], ['u-55102', 'page_view', '14 Oct, 11:32 pm IST', 'blank']] },
+},
+
+churn: {
+  name: 'Customers leaving / subscriptions', short: 'Customers leaving', file: 'subscriptions_2026.xlsx', size: '3.2 MB', rows: 18421, time: true,
+  detect: 'one row per customer with start_date, cancel_date, plan and monthly_fee',
+  cols: [['customer_id', 'Label', '0%', 'C-10442'], ['email', 'Personal', '0%', 'a.mehta@…'], ['phone', 'Personal', '1.1%', '98xxxxxx11'], ['plan', 'Category', '0%', 'Premium'],
+    ['start_date', 'Date', '0%', '12/03/2026'], ['cancel_date', 'Date', '86.2%', '(blank)'], ['monthly_fee', 'Number', '1.2%', '₹499/mo'], ['city', 'Category', '0.5%', 'Bengaluru'],
+    ['payment_method', 'Category', '0%', 'UPI autopay'], ['autopay_failed', 'Category', '0%', 'No'], ['support_tickets', 'Number', '0%', '3'], ['last_login', 'Date', '2.0%', '2026-10-18'], ['referral_code', 'Ignore', '81%', 'FRIEND10']],
+  facts: [['18,420', 'customers'], ['13', 'columns'], ['15,880', 'blank cancel dates', 1], ['58', 'exact copies', 1], ['1,204', 'free-trial users', 1], ['2', 'personal-detail columns', 1]],
+  issues: [['flag', 'cancel_date is blank for 15,880 customers: probably "still subscribed"'], ['drop', 'Last row is a note ("Data as of 20 Oct")'], ['flag', 'monthly_fee written as text ("₹499/mo")'], ['keep', '131 customers have 2 rows because they left and came back']],
+  V: { sheets: ['Customers', 'Plans'], junk: { n: 1, text: 'the note row at the bottom' },
+    blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"NA"', rec: 1, n: 140 }, { v: 'zero', t: '0', n: 2900, warn: 1 }],
+    blanksHelp: 'support_tickets = 0 is a real value (no tickets), so 0 is off.',
+    dup: { exact: 58, key: 'customer_id', keyN: 131, rec: 'exact', keyWarn: 'Customers who came back after leaving have 2 rows on purpose.' },
+    num: { col: 'monthly_fee', n: 212, pct: '1.2%', med: '₹499', mean: '₹612', extra: [C('plan', 'Look up from the plan price', 'Uses the Plans sheet. Exact, not a guess.', L('fix', 'Filled 212 blank fees from the plan price list'), { rec: true })] },
+    cat: { col: 'city', n: 96, pct: '0.5%', top: 'Bengaluru', rec: 'unknown' }, spell: { text: 'Premium / premium plan / PREMIUM', n: 4, into: 1, cells: 2310 },
+    empty: { col: 'referral_code', pct: 81 }, out: { col: 'monthly fee', n: 23, cap: '₹2,999', loose: 9 }, trim: 640,
+    dateMix: { col: 'start_date', text: '2 date styles' }, numtext: { n: 212, ex: '"₹499/mo"' }, rename: 6,
+    ids: 'customer_id', target: 'leaving (churn)', top3: 'support tickets, autopay failures, plan', pii: 'email, phone', usable: 10, charts: 22 },
+  exclude: [{ v: 'staff', t: 'Staff and free test accounts: 88', rec: 1, n: 88, log: 'Left out 88 staff and test accounts' }, { v: 'trial', t: 'Free-trial users who never paid: 1,204', rec: 1, n: 1204, log: 'Left out 1,204 free-trial users (they never paid, so they cannot "leave")' }],
+  calc: [{ v: 'tenure', t: 'tenure_months = months since start', rec: 1, h: 'New customers leave more often; tenure shows it.' }, { v: 'ltv', t: 'lifetime_value = fee × months', h: 'Value of each customer so far.' }],
+  rules: [R('c1', 'cancel_date after start_date', '17 rows', 17), R('c2', 'monthly_fee matches the plan price', '340 rows (old prices?)', 340), R('c3', 'last_login not in the future', '2 rows', 2, 'remove', ['remove', 'mark'])],
+  ruleCols: ['monthly_fee', 'support_tickets', 'last_login'],
+  extra: {
+    clean: [{ key: 'blankmeans', label: 'A blank cancel_date means', sub: '15,880 blanks', choices: [
+      C('active', 'Still subscribed', 'Customers who never cancelled have no cancel date.', L('fix', 'Treated 15,880 blank cancel dates as "still subscribed"'), { rec: true }),
+      C('missing', 'Missing data', 'Then churn cannot be measured for these customers.', L('flag', 'Treated blank cancel dates as unknown'))] }],
+    goal: [{ key: 'churndef', label: 'Who counts as "left"?', choices: [
+      C('cancel', 'Cancelled the subscription', 'Clear and countable.', L('keep', 'Left = cancelled'), { rec: true }),
+      C('inactive', 'No login for 30 days', 'Catches quiet leavers before they cancel.', L('keep', 'Left = no login for 30 days')),
+      C('payfail', 'Payment failed and not fixed in 14 days', 'Involuntary churn.', L('keep', 'Left = payment failed, not fixed in 14 days'))] }],
+    analyse: [
+      { key: 'churnrate', label: 'Churn rate =', choices: [C('start', 'Left this month ÷ customers at start of month', 'The usual formula.', null, { rec: true }), C('avg', 'Left ÷ average customers in the month', 'Smoother when you grow fast.', L('find', 'Churn rate uses average customers'))] },
+      { key: 'toonew', label: 'Leave out very new customers', choices: [C('30', 'Joined less than 30 days ago', 'Too new to judge.', L('keep', 'Left out customers who joined in the last 30 days'), { rec: true }), C('no', 'Include everyone', '', null)] },
+      { key: 'cbasis', need: 'cohort', label: 'Group customers by', choices: [C('month', 'Month they joined', '', null, { rec: true }), C('plan', 'Plan they joined on', '', L('find', 'Cohorts by starting plan'))] },
+      { key: 'stay', need: 'cohort', label: 'Staying means', choices: [C('sub', 'Still subscribed', '', null, { rec: true }), C('rev', 'Revenue kept (upgrades count)', 'Net revenue retention.', L('find', 'Cohorts measure revenue kept'))] },
+      { key: 'segk', need: 'segments', label: 'How many customer groups', choices: [C('auto', 'Let the app decide (4)', '', null, { rec: true }), C('3', '3', '', null), C('5', '5', '', null)] },
+      MTD('20 Oct', '1–20 Oct', '1–20 Sep') ],
+  },
+  analyses: ['describe', 'cause', 'cohort', 'segments', 'forecast', 'pareto', 'unusual', 'compare', 'whatif', 'advise'],
+  recA: ['describe', 'cause', 'cohort', 'segments', 'whatif', 'advise'],
+  na: { funnel: 'Needs step-by-step event data', attribution: 'No marketing source column', target: 'No targets in the file', text: 'No comments column', sla: 'No service time columns' },
+  alog: { describe: 'Churn rose from 3.1% to 3.9%', cause: 'Failed autopay and 3+ tickets are the top likely causes', cohort: 'July joiners keep 71% after 3 months', segments: '1,240 customers look at risk', forecast: 'November churn likely 3.6–4.2%', pareto: '20% of cities bring 61% of leavers', unusual: 'Cancellations spiked on 2 Oct (price change email)', compare: 'Compared UPI and card customers', whatif: 'Built a what-if for autopay fixes', advise: '2 suggestions written' },
+  goals: ['Why are more customers leaving?', 'Which customers are about to leave?', 'Do new customers stay?'],
+  understood: [['Look at', 'Churn rate: customers who cancelled ÷ customers at start of month'], ['Compare', '1–20 Oct with 1–20 Sep (same days)'], ['Break down by', 'plan, payment method, support tickets, tenure'], ['Work out', 'What happened · Why · Do they stay · At-risk groups · What to do']],
+  lists: { target: ['churn (left or not)', 'revenue kept', 'tenure'], measure: ['Rate (share who left)', 'Count', 'Revenue lost'] },
+  explore: ['86% of customers are still subscribed.', 'Customers with 3+ tickets cancel far more often.', 'Cancellations jumped on 2 Oct.', 'Monthly-plan customers leave 3x more than yearly ones.'],
+  sample: { cols: ['customer_id', 'cancel_date', 'monthly_fee', 'plan'], before: [['C-10442', '(blank)', '"₹499/mo"', 'premium plan'], ['C-10518', '04/10/2026', '(blank)', 'Basic'], ['C-10518', '04/10/2026', '(blank)', 'Basic']], after: [['C-10442', 'still subscribed', '499', 'Premium'], ['C-10518', '2026-10-04', '199 (from plan)', 'Basic'], ['C-10518 · removed', 'exact copy', '', '']] },
+},
+
+hr: {
+  name: 'People / HR', short: 'HR', file: 'employees_2026.xlsx', size: '0.9 MB', rows: 2354, time: true,
+  detect: 'one row per employee with department, grade, join_date, exit_date and salary',
+  cols: [['emp_id', 'Label', '0%', 'E-0412'], ['name', 'Personal', '0%', 'Priya S.'], ['phone', 'Personal', '0.3%', '98xxxxxx45'], ['PAN', 'Personal', '2.1%', 'ABCPx1234x'],
+    ['gender', 'Sensitive', '1.9%', 'Female'], ['date_of_birth', 'Sensitive', '0.4%', '14/08/1994'], ['department', 'Category', '0%', 'Sales'], ['grade', 'Category', '0%', 'G4'],
+    ['location', 'Category', '0%', 'Pune'], ['join_date', 'Date', '0%', '02/07/2025'], ['exit_date', 'Date', '78.4%', '(blank)'], ['exit_reason', 'Category', '30% of leavers', 'Better pay'],
+    ['salary', 'Number', '0.2%', '₹12,50,000 p.a.'], ['rating', 'Number', '8.0%', '4'], ['overtime_hours', 'Number', '0%', '22'], ['manager_id', 'Label', '1.0%', 'E-0019']],
+  facts: [['2,340', 'employee rows'], ['16', 'columns'], ['312', 'salaries look monthly', 1], ['2', 'rating scales mixed', 1], ['3', 'sensitive columns', 1], ['3', 'personal-detail columns', 1]],
+  issues: [['fix', 'Row 1 is a title ("HR master – Oct 2026")'], ['drop', '14 department subtotal rows inside the data'], ['flag', '312 salaries below ₹1,00,000 look monthly, the rest yearly'], ['flag', 'Ratings use two scales (1–5 and 1–10)'], ['keep', 'exit_date is blank for people still employed']],
+  V: { sheets: ['Employees', 'Exits'], titleRow: true, junk: { n: 14, text: '14 department subtotal rows' },
+    blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"NA"', rec: 1, n: 61 }, { v: 'pnts', t: '"Prefer not to say"', n: 44, warn: 1 }, { v: 'zero', t: '0', n: 210, warn: 1 }],
+    blanksHelp: '"Prefer not to say" is an answer, so it stays as its own group. overtime_hours = 0 is real.',
+    dup: { exact: 6, key: 'emp_id', keyN: 23, rec: 'exact', keyWarn: 'Rehired people have 2 rows on purpose.' },
+    num: { col: 'rating', n: 188, pct: '8.0%', med: '3', mean: '3.2', extra: [C('keep', 'Keep blank (not rated yet)', 'Most blanks are people who joined this year. Filling would invent ratings.', L('keep', 'Kept 188 blank ratings (new joiners not rated yet)'), { rec: true })] },
+    cat: { col: 'exit_reason', n: 96, pct: '30% of leavers', top: 'Better pay', rec: 'unknown' }, spell: { text: 'Sales / Sales & Mktg / sales team', n: 6, into: 2, cells: 412 },
+    empty: { col: 'previous_employer', pct: 72 }, out: { col: 'salary', n: 31, cap: '₹48,00,000', loose: 8, hint: '₹40L is normal for a director, not for an analyst.' }, trim: 220,
+    dateMix: { col: 'join_date', text: '2 styles; some Excel day numbers' }, numtext: { n: 58, ex: '"₹12,50,000 p.a."' }, rename: 8,
+    ids: 'emp_id, manager_id', target: 'leaving (attrition)', top3: 'overtime, department, tenure', twins: 'grade and job_level', pii: 'name, phone, PAN', sensitive: 'gender, date_of_birth', usable: 11, charts: 20, minPeople: true },
+  exclude: [{ v: 'interns', t: 'Interns and contractors: 186', rec: 1, n: 186, log: 'Left out 186 interns and contractors' }, { v: 'layoff', t: 'People let go in the March restructuring: 42', n: 42, log: 'Left out 42 people let go in March' }],
+  calc: [{ v: 'tenure', t: 'tenure_years', rec: 1, h: 'How long people stayed.' }, { v: 'ageband', t: 'age_band (from date of birth)', h: 'Only for the fairness check.' }],
+  rules: [R('h1', 'exit_date after join_date', '9 rows', 9), R('h2', 'Salary within the grade’s pay band', '31 rows', 31), R('h3', 'Age 18 to 70', '3 rows', 3, 'blank', ['blank', 'remove', 'ignore'])],
+  ruleCols: ['salary', 'overtime_hours', 'rating'],
+  extra: {
+    clean: [
+      { key: 'blankexit', label: 'A blank exit_date means', sub: '1,834 blanks', choices: [C('active', 'Still employed', 'People who have not left have no exit date.', L('fix', 'Treated 1,834 blank exit dates as "still employed"'), { rec: true }), C('missing', 'Missing data', 'Attrition cannot be measured for them.', L('flag', 'Treated blank exit dates as unknown'))] },
+      { key: 'salunit', label: 'Salaries look mixed', sub: '312 values below ₹1,00,000 look monthly', choices: [C('x12', 'Turn monthly into yearly (× 12)', 'All salaries become yearly.', L('fix', 'Converted 312 monthly salaries to yearly'), { rec: true }), C('leave', 'Leave as is', 'Pay comparisons will be wrong.', L('keep', 'Left mixed salaries'))] },
+      { key: 'rscale', label: 'Ratings use two scales', sub: '1–5 and 1–10', choices: [C('to5', 'Convert all to 1–5', '8 on 1–10 becomes 4.', L('fix', 'Converted 1–10 ratings to 1–5'), { rec: true }), C('leave', 'Leave as is', '', L('keep', 'Left two rating scales'))] } ],
+    goal: [{ key: 'leavedef', label: 'Who counts as leaving?', choices: [C('vol', 'People who resigned (voluntary)', 'What managers can influence.', L('keep', 'Leaving = resigned'), { rec: true }), C('all', 'All exits (incl. let go, retired)', 'Total turnover.', L('keep', 'Leaving = all exits'))] }],
+    analyse: [
+      { key: 'attr', label: 'Attrition rate =', choices: [C('avg', 'Leavers in last 12 months ÷ average headcount', 'The standard HR formula.', null, { rec: true }), C('start', 'Leavers ÷ headcount at start', 'Simpler, higher when you grow.', L('find', 'Attrition uses headcount at start'))] },
+      { key: 'period', label: 'Period', choices: [C('r12', 'Last 12 months (rolling)', 'Smooths out seasons.', null, { rec: true }), C('fy', 'This financial year so far (Apr–Oct)', '', L('find', 'Period: FY 2026-27 so far')), C('cal', 'Calendar year', '', L('find', 'Period: calendar year'))] },
+      { key: 'tenure', label: 'Tenure bands', choices: [C('std', '<1, 1–3, 3–5, 5+ years', '', null, { rec: true }), C('yr', 'Every year', '', null)] },
+      { key: 'paygap', need: 'compare', label: 'Pay gap check', choices: [C('like', 'Same grade and department (fair)', 'Compares like with like.', null, { rec: true }), C('raw', 'Overall (raw)', 'Mixes in seniority differences. Fine to show, not to judge.', L('flag', 'Pay gap shown as raw overall gap'))] },
+      { key: 'minppl', label: 'Hide groups smaller than', choices: [C('10', '10 people', 'Protects privacy and avoids false patterns.', L('keep', 'Hid groups smaller than 10 people'), { rec: true }), C('5', '5 people', 'Risky: people can be identified.', L('flag', 'Showing groups as small as 5 people'))] } ],
+  },
+  analyses: ['describe', 'cause', 'cohort', 'forecast', 'pareto', 'unusual', 'compare', 'whatif', 'advise'],
+  recA: ['describe', 'cause', 'cohort', 'compare', 'whatif', 'advise'],
+  na: { funnel: 'Hiring funnel needs applicant data: add your recruitment file', attribution: 'No marketing data', segments: 'Not used on people data', target: 'No headcount plan in the file', text: 'No comments column', sla: 'No service time columns' },
+  alog: { describe: 'Voluntary attrition rose to 17.4%', cause: 'Overtime and department are the top likely causes', cohort: '41% of leavers left in their first year', forecast: 'Headcount at year end: 2,080–2,140', pareto: 'Sales and Support: 64% of leavers', unusual: 'Exits spiked in September (bonus paid in August)', compare: 'Pay gap, same grade: 2.1% (normal range)', whatif: 'Built a what-if for overtime', advise: '2 suggestions written' },
+  goals: ['Why are more people leaving?', 'Do new joiners stay?', 'Is pay fair across teams?'],
+  understood: [['Look at', 'Voluntary attrition: resignations (12 months) ÷ average headcount'], ['Compare', 'Last 12 months with the 12 months before'], ['Break down by', 'department, grade, tenure, overtime'], ['Work out', 'What happened · Why · Do joiners stay · Fair pay check · What to do']],
+  lists: { target: ['leaving (attrition)', 'salary', 'rating'], measure: ['Rate (share who left)', 'Count', 'Average'] },
+  explore: ['Headcount grew 1.6% since April.', 'Sales and Support have the most leavers.', 'People with 20+ overtime hours leave more.', 'Exits peak right after bonuses are paid.'],
+  sample: { cols: ['emp_id', 'exit_date', 'salary', 'rating'], before: [['E-0412', '(blank)', '1,04,000', '8'], ['E-0977', '30/09/2026', '"₹12,50,000 p.a."', '(blank)']], after: [['E-0412', 'still employed', '12,48,000 (× 12)', '4 (1–5)'], ['E-0977', '2026-09-30', '12,50,000', 'not rated yet']] },
+},
+
+finance: {
+  name: 'Finance / expenses vs budget', short: 'Finance', file: 'expenses_fy26.xlsx', size: '2.4 MB', rows: 9877, time: true,
+  detect: 'ledger lines with account, cost_center, vendor and amount, plus a Budget sheet',
+  cols: [['voucher_id', 'Label', '0%', 'JV-22019'], ['date', 'Date', '0%', '05/08/2026 · 45874'], ['account', 'Category', '0%', 'Cloud hosting'], ['cost_center', 'Category', '0.4%', 'Cloud & IT'],
+    ['vendor', 'Category', '0%', 'AWS'], ['invoice_no', 'Label', '1.2%', 'INV-88812'], ['amount', 'Number to measure', '0.1%', '(45,000)'], ['currency', 'Category', '0%', 'USD'],
+    ['gst', 'Number', '6.0%', '8,100'], ['po_number', 'Label', '66%', 'PO-2231'], ['description', 'Ignore', '3%', 'Sept cloud bill']],
+  facts: [['9,870', 'ledger lines'], ['3', 'sheets (Actuals, Budget, Notes)'], ['14', 'possible duplicate invoices', 1], ['2', 'currencies (INR, USD)', 1], ['402', '"-" cells', 1], ['7', 'subtotal rows', 1]],
+  issues: [['fix', 'Row 1–2 are report titles'], ['drop', '7 subtotal and total rows inside the data'], ['flag', 'Credits shown in brackets: "(45,000)"'], ['flag', 'USD and INR amounts mixed'], ['keep', 'Budget sheet found: can be used as the target']],
+  V: { sheets: ['Actuals', 'Budget', 'Notes'], titleRow: true, junk: { n: 7, text: '7 subtotal and total rows' },
+    blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"NA"', rec: 1, n: 20 }],
+    blanksHelp: 'Only true blanks. "-" is handled separately below, because in accounts it usually means zero.',
+    dup: { exact: 9, key: 'vendor + invoice number + amount', keyN: 14, rec: 'key', keyText: 'Found 14 duplicate invoices (₹18.4L); kept one of each' },
+    num: { col: 'amount', n: 12, pct: '0.1%', med: '₹22,000', mean: '₹1,44,000', only: [C('review', 'Leave out and mark for review', 'Never invent money.', L('flag', 'Left out 12 lines with no amount and marked them for review', 12), { rec: true }), C('zero', 'Treat as ₹0', 'Only if blank really means nothing was spent.', L('fix', 'Treated 12 blank amounts as ₹0'))] },
+    cat: { col: 'cost_center', n: 38, pct: '0.4%', top: 'Corporate', rec: 'unknown', unknownText: '"Unassigned"' }, spell: { text: 'AWS / Amazon Web Services / aws india', n: 5, into: 2, cells: 640 },
+    empty: { col: 'po_number', pct: 66, rec: 'keep', keepWhy: 'Needed for audits, even if mostly empty.' }, out: { col: 'amount', n: 44, cap: '₹12,00,000', loose: 12 }, trim: 980,
+    dateMix: { col: 'date', text: '2 styles; 1,100 Excel day numbers' }, numtext: { n: 1340, ex: '"(45,000)" and "1,25,000.00"' }, rename: 5,
+    ids: 'voucher_id, invoice_no', target: 'spend vs budget', top3: 'cost centre, vendor, account', twins: 'account_code and account_name', usable: 8, charts: 18 },
+  exclude: [{ v: 'interco', t: 'Inter-company transfers: 126', rec: 1, n: 126, log: 'Left out 126 inter-company transfers' }, { v: 'capex', t: 'Capital purchases (laptops, servers): 88', n: 88, log: 'Left out 88 capital purchases' }],
+  calc: [{ v: 'var', t: 'variance = actual − budget', rec: 1, h: 'How far each line is from plan.' }],
+  rules: [R('f1', 'Debits and credits balance for each voucher', '6 vouchers', 6), R('f2', 'Invoice date not in the future', '2 rows', 2, 'remove', ['remove', 'mark']), R('f3', 'Every line has a cost centre', '38 rows', 38)],
+  ruleCols: ['amount', 'gst', 'date'],
+  extra: {
+    upload: [{ key: 'budget', label: 'Budget', sub: 'Budget sheet found', choices: [C('use', 'Use the Budget sheet as the target', 'Matched on cost centre and month.', L('fix', 'Joined the Budget sheet on cost centre + month'), { rec: true }), C('no', 'No budget', 'Then "actual vs budget" is not possible.', null)] }],
+    clean: [{ key: 'dashzero', label: 'In this file, "-" means', sub: '402 cells', choices: [C('zero', 'Zero', 'The usual meaning in accounts.', L('fix', 'Treated 402 "-" cells as ₹0'), { rec: true }), C('blank', 'Blank', '', L('fix', 'Treated 402 "-" cells as blank'))] }],
+    shape: [
+      { key: 'sign', label: 'Credits (refunds) are negative numbers', choices: [C('keep', 'Keep them negative', 'Refunds reduce spend.', null, { rec: true }), C('flip', 'Flip the signs', 'If your export shows costs as negative.', L('fix', 'Flipped signs on all amounts'))] },
+      { key: 'fx', label: 'Two currencies found (INR and USD)', choices: [C('avg', 'Convert USD at each month’s average rate', 'The usual accounting choice.', L('fix', 'Converted 1,210 USD lines at monthly average rates'), { rec: true }), C('today', 'Convert at today’s rate', 'Simple, but past months shift.', L('fix', 'Converted USD at today’s rate')), C('sep', 'Keep separate', 'Two sets of totals.', L('keep', 'Kept INR and USD separate'))] },
+      { key: 'gst', label: 'GST', choices: [C('ex', 'Leave GST out', 'GST is usually claimed back.', L('keep', 'Amounts exclude GST'), { rec: true }), C('in', 'Include GST', '', L('keep', 'Amounts include GST'))] } ],
+    analyse: [
+      { key: 'thresh', need: 'target', label: 'Show a line as a problem when it is off budget by more than', choices: [C('both', '5% and ₹1L', 'Ignores small noise.', null, { rec: true }), C('10', '10%', '', null), C('any', 'Any amount', 'Very noisy.', L('flag', 'Every variance shown'))] },
+      { key: 'goodbad', need: 'target', label: 'Over budget is', expert: true, choices: [C('auto', 'Bad for costs, good for income (automatic)', '', null, { rec: true }), C('bad', 'Always bad', '', null)] },
+      { key: 'fperiod', label: 'Period', choices: [C('ytd', 'Year to date (April to 20 Oct)', 'Financial year so far.', null, { rec: true }), C('mtd', 'This month so far (1–20 Oct)', '', L('find', 'Period: October to date')), C('fy', 'Full year with forecast', '', L('find', 'Period: full year incl. forecast'))] },
+      { key: 'fmethod', need: 'forecast', label: 'Year-end forecast method', choices: [C('trend', 'Trend of the last 6 months', '', null, { rec: true }), C('ly', 'Same pattern as last year', 'Needs last year’s data.', null, { disabled: true }), C('rr', 'Run-rate (average month × 12)', 'Simple.', L('find', 'Forecast: run-rate'))] } ],
+  },
+  analyses: ['describe', 'cause', 'target', 'forecast', 'pareto', 'unusual', 'compare', 'whatif', 'advise'],
+  recA: ['describe', 'target', 'cause', 'forecast', 'pareto', 'unusual', 'advise'],
+  na: { funnel: 'No step data', attribution: 'No marketing data', cohort: 'Not used on ledger data', segments: 'Not used on ledger data', text: 'Descriptions are short labels, not comments', sla: 'No service time columns' },
+  alog: { describe: 'Spend so far ₹14.2Cr', target: '6.8% over budget year to date', cause: 'Cloud & IT explains 53% of the overrun', forecast: 'Year end ₹25.1Cr (₹24.6–25.7Cr)', pareto: 'Top 10 vendors: 71% of spend', unusual: '14 likely duplicate invoices (₹18.4L)', compare: 'Compared this year with last year’s monthly pattern', whatif: 'Built a what-if for cloud growth', advise: '2 suggestions written' },
+  goals: ['Where are we over budget?', 'Where will we land at year end?', 'Which vendors cost the most?'],
+  understood: [['Look at', 'Spend excluding GST vs budget, by cost centre'], ['Compare', 'April to 20 Oct (year to date) with the budget for the same period'], ['Break down by', 'cost centre, vendor, account'], ['Work out', 'Actual vs budget · Why · Year-end forecast · Duplicates · What to do']],
+  lists: { target: ['amount (spend)', 'variance vs budget'], measure: ['Total', 'Variance (₹)', 'Variance (%)'] },
+  explore: ['Spend grows every month since June.', 'Cloud hosting is the fastest growing account.', '14 invoice pairs look identical.', '412 vendors, but 10 take most of the money.'],
+  sample: { cols: ['vendor', 'invoice_no', 'amount', 'currency'], before: [['aws india', 'INV-88812', '"(45,000)"', 'INR'], ['Amazon Web Services', 'INV-88812', '"(45,000)"', 'INR'], ['Figma', 'F-2291', '1,200', 'USD']], after: [['AWS', 'INV-88812', '−45,000 (credit)', 'INR'], ['AWS · duplicate', 'INV-88812', 'kept one', ''], ['Figma', 'F-2291', '1,00,920', 'INR (avg Oct rate)']] },
+},
+
+survey: {
+  name: 'Survey / customer feedback', short: 'Survey', file: 'csat_survey_q3.csv', size: '4.1 MB', rows: 6210, time: true,
+  detect: 'one row per response with 0–10 scores, agree/disagree answers and comments',
+  cols: [['response_id', 'Label', '0%', 'R-5521'], ['submitted_at', 'Date', '0%', '2026-09-14 19:20'], ['email', 'Personal', '4%', 'k.rao@…'], ['city', 'Category', '0%', 'Pune'],
+    ['store', 'Category', '1.2%', 'Koramangala'], ['age_band', 'Sensitive', '9%', '25–34'], ['q1_how_likely_are_you_to_recommend_us', 'Number to measure', '0.5%', '7'], ['q2_staff_were_helpful', 'Category', '2%', 'Agree'],
+    ['q3_wait_was_too_long', 'Category', '2%', 'Strongly agree'], ['q4_what_did_you_like', 'Category', '11%', 'Price;Quality'], ['comments', 'Text', '52%', '"Billing queue took 25 min…"'], ['seconds_taken', 'Number', '0%', '212']],
+  facts: [['6,210', 'responses'], ['12', 'columns'], ['312', 'answered in under 60 s', 1], ['188', 'same email twice', 1], ['2,980', 'comments', 0], ['1', 'reverse-worded question', 1]],
+  issues: [['flag', 'Answers like "Strongly agree" need turning into numbers'], ['flag', 'q3 is worded the other way (agree = bad)'], ['flag', 'q4 allows several answers in one cell ("Price;Quality")'], ['keep', '"Prefer not to say" is an answer, not a blank']],
+  V: { blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"N/A"', rec: 1, n: 512 }, { v: 'pnts', t: '"Prefer not to say"', n: 230, warn: 1 }, { v: 'zero', t: '0', n: 410, warn: 1 }],
+    blanksHelp: 'On a 0–10 scale, 0 is a real score. "Prefer not to say" is an answer.',
+    dup: { exact: 41, key: 'email', keyN: 188, rec: 'key', keepRec: 'last', keyText: 'Removed 188 repeat answers from the same email (kept the latest)' },
+    cat: { col: 'store', n: 73, pct: '1.2%', top: 'Koramangala', rec: 'unknown' }, spell: { text: 'Bengaluru / Bangalore / blr', n: 3, into: 1, cells: 1904 },
+    empty: { col: 'q9_other_comments', pct: 88 }, trim: 3400, rename: 12,
+    ids: 'response_id', target: 'NPS (likely to recommend)', top3: 'wait time, staff, product availability', pii: 'email', sensitive: 'age_band', usable: 9, charts: 16 },
+  exclude: [{ v: 'fast', t: 'Too fast (under 60 seconds): 312', rec: 1, n: 312, log: 'Left out 312 answers completed in under 60 seconds' }, { v: 'straight', t: 'Same answer to every question: 154', rec: 1, n: 154, log: 'Left out 154 answers with the same choice everywhere' }, { v: 'staff', t: 'Staff emails (@ourstore.in): 21', rec: 1, n: 21, log: 'Left out 21 answers from staff' }],
+  calc: [{ v: 'npsgrp', t: 'NPS group (promoter / passive / detractor)', rec: 1, h: 'Needed for NPS.' }],
+  rules: [R('s1', 'Scores must be between 0 and 10', '12 rows', 12, 'blank', ['blank', 'remove', 'ignore']), R('s2', 'Submitted during the survey dates (1 Jul–30 Sep)', '8 rows', 8, 'remove', ['remove', 'mark'])],
+  ruleCols: ['q1 score', 'seconds_taken'],
+  extra: {
+    goal: [{ key: 'mainscore', label: 'Main score', choices: [C('nps', 'NPS (from the 0–10 question)', 'Comparable with other companies.', L('keep', 'Main score: NPS'), { rec: true }), C('csat', 'Satisfaction: % who agree, across questions', 'Simpler to explain.', L('keep', 'Main score: % satisfied'))] }],
+    shape: [
+      { key: 'likert', label: 'Agree/disagree answers', choices: [C('num', 'Turn into numbers 1–5 (Strongly disagree = 1)', 'Needed to compare and average.', L('fix', 'Turned agree/disagree answers into 1–5'), { rec: true }), C('text', 'Keep as text', 'Only counts per answer.', null)] },
+      { key: 'reverse', label: 'Questions worded the other way', sub: 'q3 "The wait was too long"', choices: [C('flip', 'Flip so higher always means better', 'Otherwise "agree" looks good when it is bad.', L('fix', 'Flipped q3 so higher = better'), { rec: true }), C('leave', 'Leave', '', L('flag', 'q3 left as worded (agree = bad)'))] },
+      { key: 'multi', label: 'Pick-many answers', sub: 'q4: "Price;Quality;Delivery"', choices: [C('split', 'Split into yes/no columns', 'One column per option.', L('fix', 'Split q4 into 5 yes/no columns'), { rec: true }), C('keep', 'Keep as one text', '', null)] } ],
+    analyse: [
+      { key: 'nps', label: 'NPS method', choices: [C('std', 'Standard: 9–10 promoters, 0–6 detractors', 'NPS = % promoters − % detractors.', null, { rec: true }), C('avg', 'Average score (0–10)', 'Simpler, not comparable with NPS.', L('find', 'Used average score instead of NPS'))] },
+      { key: 'likertsum', label: 'Summarise agree/disagree questions as', choices: [C('top2', '% who agree (top 2)', 'Easy to read.', null, { rec: true }), C('mean', 'Average score', '', null)] },
+      { key: 'weight', label: 'Weighting', choices: [C('none', 'None', '', null, { rec: true }), C('city', 'Match each city’s share of customers', 'Use when some cities answered much more than others.', L('fix', 'Weighted answers by city share of customers'))] },
+      { key: 'textai', need: 'text', label: 'Reading comments', choices: [C('ai', 'Themes and feeling, using your Claude (contact details removed)', '', L('keep', 'Comments sent to Claude with emails and phone numbers removed'), { rec: true }), C('local', 'Themes only, no AI', 'Simple keyword grouping.', null)] },
+      { key: 'speriod', label: 'Compare with', choices: [C('months', 'Months within Q3', '', null, { rec: true }), C('q2', 'Q2 survey', 'Needs the Q2 file.', null, { disabled: true })] } ],
+  },
+  analyses: ['describe', 'cause', 'segments', 'pareto', 'unusual', 'compare', 'text', 'whatif', 'advise'],
+  recA: ['describe', 'cause', 'text', 'compare', 'advise'],
+  na: { funnel: 'No step data', attribution: 'No marketing data', cohort: 'Only one survey round: add more rounds', target: 'No NPS target in the file', forecast: 'Only one quarter of data', sla: 'No service time columns' },
+  alog: { describe: 'NPS fell from +36 (July) to +26 (September)', cause: 'Wait time is the strongest driver of low scores', segments: 'Found 3 customer groups', pareto: '4 stores give 52% of detractors', unusual: 'Scores dropped on weekends in September', compare: 'Delhi vs Mumbai: no real difference', text: '"Long wait" in 34% of negative comments', whatif: 'Built a what-if for wait time', advise: '2 suggestions written' },
+  goals: ['Why are customers less happy?', 'What do people complain about most?', 'Which stores score lowest?'],
+  understood: [['Look at', 'NPS: % promoters (9–10) − % detractors (0–6)'], ['Compare', 'September with July'], ['Break down by', 'city, store, answers to q2–q4'], ['Work out', 'What happened · Why · What people wrote · Fair comparisons · What to do']],
+  lists: { target: ['q1 likely to recommend (NPS)', 'q2 staff', 'q3 wait time'], measure: ['NPS', 'Average score', '% who agree'] },
+  explore: ['Scores fell each fortnight in September.', 'Pune stores score much lower.', 'Half of all comments mention waiting.', '9% skipped the age question.'],
+  sample: { cols: ['email', 'q3 wait too long', 'q4 liked', 'seconds'], before: [['k.rao@…', 'Strongly agree', 'Price;Quality', '212'], ['k.rao@…', 'Agree', 'Price', '190'], ['m.j@…', 'Disagree', 'Delivery', '41']], after: [['k.r***@…', '1 (flipped: bad)', 'price ✓ quality ✓', '212 · removed (older answer)'], ['k.r***@…', '2 (flipped)', 'price ✓', '190 · kept (latest)'], ['m.j@… · left out', 'too fast (41 s)', '', '']] },
+},
+
+ops: {
+  name: 'Operations / support tickets', short: 'Operations', file: 'support_tickets_oct.csv', size: '7.8 MB', rows: 26400, time: true,
+  detect: 'one row per ticket with created_at, resolved_at, priority and team',
+  cols: [['ticket_id', 'Label', '0%', 'T-771203'], ['created_at', 'Date', '0%', '2026-10-12 09:14'], ['resolved_at', 'Date', '1.2%', '2026-10-13 16:40'], ['priority', 'Category', '0.1%', 'P2'],
+    ['category', 'Category', '4.2%', 'Refunds'], ['team', 'Category', '0%', 'Team B'], ['agent', 'Label', '0%', 'agent_44'], ['channel', 'Category', '0%', 'Chat'],
+    ['reopened', 'Category', '0%', 'N'], ['csat', 'Number', '0%', '0'], ['customer_phone', 'Personal', '3%', '98xxxxxx02'], ['description', 'Text', '0.4%', '"refund not received…"']],
+  facts: [['26,400', 'ticket rows'], ['12', 'columns'], ['340', 'repeated ticket IDs', 1], ['312', 'still open', 1], ['1,900', 'csat = 0', 1], ['2', 'time zones mixed', 1]],
+  issues: [['flag', 'Same ticket appears several times (status updates exported as rows)'], ['flag', 'csat = 0 means "not rated" in this system'], ['flag', 'created_at in IST, resolved_at in UTC for chat tickets'], ['keep', 'Blank resolved_at = ticket still open']],
+  V: { blanks: [{ v: 'empty', t: 'Empty cells', rec: 1 }, { v: 'na', t: '"NA"', rec: 1, n: 88 }, { v: 'zero', t: 'csat = 0', rec: 1, n: 1900 }],
+    blanksHelp: 'In this ticket system, csat 0 means the customer did not rate, so 0 is treated as blank.',
+    dup: { exact: 120, key: 'ticket_id', keyN: 340, rec: 'key', keepRec: 'last', keyText: 'Kept the latest row for 340 repeated tickets' },
+    num: { col: 'first_response_minutes', n: 410, pct: '1.6%', med: '38 min', mean: '95 min' },
+    cat: { col: 'category', n: 1120, pct: '4.2%', top: 'Refunds', rec: 'unknown', unknownText: '"Uncategorised"' }, spell: { text: 'Refund / refunds / REFUND REQUEST', n: 4, into: 1, cells: 3880 },
+    empty: { col: 'escalation_notes', pct: 93 }, out: { col: 'resolution time', n: 210, cap: '14 days', loose: 64, hint: '3 days is normal for a refund, not for a password reset.' }, trim: 1100,
+    dateMix: { col: 'created_at and resolved_at', text: 'IST and UTC mixed', ambig: false }, rename: 4,
+    ids: 'ticket_id, agent', target: 'SLA met', top3: 'category, priority, team', twins: 'team and queue', pii: 'customer_phone', usable: 9, charts: 20 },
+  exclude: [{ v: 'spam', t: 'Spam and test tickets: 402', rec: 1, n: 402, log: 'Left out 402 spam and test tickets' }, { v: 'merged', t: 'Tickets merged into another ticket: 610', rec: 1, n: 610, log: 'Left out 610 merged tickets' }],
+  calc: [{ v: 'hrs', t: 'hours_to_resolve (business hours)', rec: 1, h: 'Needed for SLA.' }, { v: 'fcr', t: 'solved_first_time (Y/N)', h: 'Not reopened.' }],
+  rules: [R('o1', 'resolved_at after created_at', '37 rows', 37), R('o2', 'Priority is P1–P4', '12 rows', 12, 'blank', ['blank', 'remove', 'ignore']), R('o3', 'Closed tickets have a resolved time', '66 rows', 66)],
+  ruleCols: ['hours_to_resolve', 'csat', 'priority'],
+  extra: {
+    goal: [{ key: 'sladef', label: '"Met the SLA" means', choices: [C('resolve', 'Solved within the target time', 'What customers feel.', L('keep', 'SLA met = solved within target'), { rec: true }), C('first', 'First reply within the target time', 'Easier to hit; hides slow fixes.', L('keep', 'SLA met = first reply within target'))] }],
+    clean: [{ key: 'open', label: 'A blank resolved_at means', sub: '312 blanks', choices: [C('open', 'Still open', 'Shown separately, not in time-to-resolve.', L('fix', 'Treated 312 blank resolved times as "still open"'), { rec: true }), C('missing', 'Missing data', '', L('flag', 'Treated blank resolved times as unknown'))] }],
+    shape: [
+      { key: 'tzmix', label: 'Two time zones found', choices: [C('ist', 'Convert everything to IST', '', L('fix', 'Converted UTC times to IST'), { rec: true }), C('leave', 'Leave as is', 'Some tickets will look 5.5 hours faster or slower.', L('flag', 'Left mixed time zones'))] },
+      { key: 'hours', label: 'Count time in', choices: [C('biz', 'Business hours (Mon–Sat, 9am–6pm)', 'Matches your SLA promise.', L('fix', 'Time counted in business hours'), { rec: true }), C('all', 'All hours (24×7)', 'For 24×7 support.', L('keep', 'Time counted in all hours'))] },
+      { key: 'hol', label: 'Public holidays', choices: [C('skip', 'Skip (India calendar)', '', L('fix', 'Skipped Indian public holidays'), { rec: true }), C('count', 'Count as working days', '', null)] } ],
+    analyse: [
+      { key: 'slat', need: 'sla', label: 'SLA targets', choices: [C('set', 'P1 4h · P2 24h · P3 72h', 'From your current promise. Edit in the real app.', null, { rec: true }), C('strict', 'P1 2h · P2 8h · P3 24h', 'Stricter targets.', L('find', 'Used stricter SLA targets'))] },
+      { key: 'tsum', need: 'sla', label: 'Summarise time as', choices: [C('pct', 'Middle (median) and slowest 10%', 'Shows the long waits customers remember.', null, { rec: true }), C('avg', 'Average', 'Averages hide the long waits.', L('flag', 'Summarised time as an average'))] },
+      { key: 'reopen', need: 'sla', label: 'Reopened tickets', choices: [C('notfirst', 'Count as not solved first time', '', null, { rec: true }), C('ignore', 'Ignore', '', null)] },
+      { key: 'fh', need: 'forecast', label: 'Forecast', choices: [C('2w', 'Next 2 weeks, daily', 'For staff planning.', null, { rec: true }), C('m', 'Next month', '', null)] },
+      MTD('20 Oct', '1–20 Oct', '1–20 Sep') ],
+  },
+  analyses: ['describe', 'cause', 'sla', 'forecast', 'pareto', 'unusual', 'compare', 'text', 'whatif', 'advise'],
+  recA: ['describe', 'sla', 'cause', 'unusual', 'whatif', 'advise'],
+  na: { funnel: 'No step data', attribution: 'No marketing data', cohort: 'Not used on ticket data', segments: 'Not used on ticket data', target: 'SLA targets are set in the SLA analysis' },
+  alog: { describe: 'SLA met fell from 91% to 84%', sla: 'Slowest 10% of tickets take 41h or more', cause: 'Refund tickets after the 12 Oct policy change', forecast: 'Next 2 weeks: 1,250–1,400 tickets a day', pareto: '3 categories: 78% of SLA misses', unusual: 'Backlog builds every Sunday', compare: 'Team C slower on refunds', text: '"refund not received" is the top phrase', whatif: 'Built a what-if for extra agents', advise: '2 suggestions written' },
+  goals: ['Why are fewer tickets meeting the SLA?', 'How many agents do we need next week?', 'Which ticket types take longest?'],
+  understood: [['Look at', 'SLA met: tickets solved within target time (business hours)'], ['Compare', '1–20 Oct with 1–20 Sep (same days)'], ['Break down by', 'category, priority, team'], ['Work out', 'What happened · SLA · Why · Unusual days · What to do']],
+  lists: { target: ['SLA met', 'hours to resolve', 'reopened'], measure: ['Rate (% met)', 'Median and slowest 10%', 'Count'] },
+  explore: ['Ticket volume up 18% since 12 Oct.', 'Refunds take 3x longer than other tickets.', 'Open tickets pile up every Sunday.', 'Average time (14h) is far above the median (6.2h).'],
+  sample: { cols: ['ticket_id', 'resolved_at', 'csat', 'status'], before: [['T-771203', '2026-10-13 11:10 (UTC)', '0', 'Open'], ['T-771203', '2026-10-13 11:10 (UTC)', '4', 'Closed'], ['T-771390', '(blank)', '0', 'Open']], after: [['T-771203 · removed', 'older status row', '', ''], ['T-771203', '13 Oct 4:40 pm IST', '4', 'Closed'], ['T-771390', 'still open', 'not rated', 'Open']] },
+},
 };
 
-const COLUMNS = [
-  ['order_id', 'Label', '0%', 'ORD-104233'], ['order_date', 'Date', '0%', '04/05/2026 · 45781'], ['customer_id', 'Label', '0%', 'C-55821'],
-  ['customer_email', 'Personal', '0%', 'riya.k@gmail.com'], ['customer_phone', 'Personal', '0.4%', '98xxxxxx21'],
-  ['age', 'Number', '6.2%', '34'], ['city', 'Category', '1.8%', 'Pune'], ['state', 'Category', '0%', 'Maharashtra'], ['region', 'Category', '0%', 'North'],
-  ['channel', 'Category', '0%', 'App'], ['category', 'Category', '0%', 'Electronics'], ['quantity', 'Number', '0%', '2'],
-  ['Order Value', 'Number to measure', '0%', '₹1,250'], ['discount', 'Number', '64.0%', '10'], ['status', 'Category', '0%', 'Delivered'],
-  ['delivery_date', 'Date', '3.1%', '2026-05-09'], ['currency', 'Ignore', '0%', 'INR (same in every row)'],
-];
-const ROLES = ['Label', 'Date', 'Number', 'Number to measure', 'Category', 'Personal', 'Ignore'];
-const GOAL_EX = {
-  auto: ['Why did revenue drop in May?', 'Which region sells the most?', 'Where do orders get stuck?'],
-  sales: ['Why did revenue drop in May?', 'Which products sell best?', 'Which region is growing?'],
-  marketing: ['Where do people drop off?', 'Which campaign converts best?', 'Why did sign-ups fall?'],
-  churn: ['Who stopped buying?', 'Do customers come back?', 'What do leaving customers have in common?'],
-  hr: ['Why are people leaving?', 'Which team hires slowest?', 'Are salaries fair across teams?'],
-  finance: ['Where are costs rising?', 'Which month went over budget?', 'Which product earns the most profit?'],
-  survey: ['What do people rate lowest?', 'Do ratings differ by city?', 'What are the most common complaints?'],
-  ops: ['Why are deliveries late?', 'Which warehouse is slowest?', 'When do tickets pile up?'],
+const PROBLEMS = {
+  locked: { file: 'payroll_locked.xlsx', title: 'This Excel file is password-protected', msg: 'We can’t open it. In Excel: File → Info → Protect Workbook → remove the password. Save, then upload again.', can: 'Nothing can run until the file opens.' },
+  nodate: { file: 'store_list.csv', title: 'No date column found', msg: 'This file has 420 rows about stores (name, city, size, staff) but no dates.', can: 'Still possible: describe the data, compare groups, find the few that matter most. Not possible: trends, month to date, forecasts, unusual days.' },
+  empty: { file: 'export_blank.csv', title: 'This file has column names but no data rows', msg: 'Your export probably ran with a filter that matched nothing.', can: 'Export again without the filter, then upload.' },
 };
-// Dashboard numbers per region (₹ lakh). Sums match the "All" row.
-const DASH = {
-  All:   { rev: [44.1, 45.3, 46.9, 48.2, 41.6], ord: [2210, 2010], paid: [94, 86], funnel: [2340, 2010, 1950, 1890] },
+
+// ================= Dashboards per pack =================
+const SALES_SLICES = {
+  All: { rev: [44.1, 45.3, 46.9, 48.2, 41.6], ord: [2210, 2010], paid: [94, 86], funnel: [2340, 2010, 1950, 1890] },
   North: { rev: [13.0, 13.4, 14.1, 14.6, 10.2], ord: [670, 470], paid: [93, 72], funnel: [653, 470, 455, 440] },
   South: { rev: [10.9, 11.1, 11.3, 11.5, 11.0], ord: [530, 505], paid: [95, 92], funnel: [549, 505, 490, 475] },
-  West:  { rev: [12.2, 12.6, 13.0, 13.4, 11.8], ord: [610, 590], paid: [94, 91], funnel: [648, 590, 573, 553] },
-  East:  { rev: [8.0, 8.2, 8.5, 8.7, 8.6], ord: [400, 445], paid: [94, 91], funnel: [489, 445, 432, 422] },
+  West: { rev: [12.2, 12.6, 13.0, 13.4, 11.8], ord: [610, 590], paid: [94, 91], funnel: [648, 590, 573, 553] },
+  East: { rev: [8.0, 8.2, 8.5, 8.7, 8.6], ord: [400, 445], paid: [94, 91], funnel: [489, 445, 432, 422] },
+};
+const lakh = v => `₹${v}L`;
+PACKS.sales.dash = {
+  title: 'Why revenue dropped in May', sub: 'May 2026 compared with April 2026', filter: { name: 'Region', values: Object.keys(SALES_SLICES) },
+  kpis: R => { const d = SALES_SLICES[R], r = d.rev, avgA = r[3] * 1e5 / d.ord[0], avgM = r[4] * 1e5 / d.ord[1];
+    const dl = v => [`${v < 0 ? '▼' : '▲'} ${Math.abs(v).toFixed(1)}% vs April`, v < 0 ? 'down' : 'up'];
+    const k = [{ k: 'Revenue, May', v: lakh(r[4]), d: dl((r[4] - r[3]) / r[3] * 100), def: 'Sum of order_value after discounts, excluding GST, paid orders only' },
+      { k: 'Paid orders, May', v: N(d.ord[1]), d: dl((d.ord[1] - d.ord[0]) / d.ord[0] * 100), def: 'Orders with status Paid, Shipped or Delivered' },
+      { k: 'Average order', v: `₹${N(Math.round(avgM))}`, d: dl((avgM - avgA) / avgA * 100), def: 'Revenue ÷ paid orders' },
+      { k: 'Orders that got paid', v: `${d.paid[1]}%`, d: [`▼ ${d.paid[0] - d.paid[1]} points vs April`, 'down'], def: 'Paid orders ÷ placed orders' }];
+    if (state.sel.target === 'typed' && R === 'All') k.push({ k: 'Revenue vs target (₹45L)', v: '92%', d: ['▼ ₹3.4L short', 'down'], def: 'Revenue ÷ monthly target you typed' });
+    return k; },
+  trend: R => ({ title: `Revenue by month${R === 'All' ? '' : ', ' + R}`, sub: '₹ lakh · Jan to May 2026', labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May'], vals: SALES_SLICES[R].rev, ...(R === 'All' ? { min: 35, max: 50, step: 5 } : { min: 6, max: 16, step: 2 }), hot: 4, hotFmt: lakh }),
+  charts: R => [
+    { need: 'cause', title: 'Likely causes of the ₹6.6L drop', sub: 'Share of the May fall (whole data)', items: [['North · App', -4.1, 'neg'], ['Electronics', -1.8, 'neg'], ['Everything else', -0.7, 'neg']], fmt: v => `−₹${Math.abs(v)}L` },
+    { need: 'funnel', title: `Where May orders drop off${R === 'All' ? '' : ', ' + R}`, sub: 'Orders reaching each step', items: [['Placed', SALES_SLICES[R].funnel[0], 'soft'], ['Paid', SALES_SLICES[R].funnel[1]], ['Shipped', SALES_SLICES[R].funnel[2]], ['Delivered', SALES_SLICES[R].funnel[3]]], fmt: N } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'Every paid order counted', t: 'Revenue fell from <b>₹48.2L to ₹41.6L</b> in May, after growing every month since January. The fall is bigger than normal month-to-month swings.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Pattern in the data, not proof', t: '<b>62% of the drop</b> (₹4.1L) came from app orders in the North region.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Pattern in the data, not proof', t: 'Electronics explains another ₹1.8L: fewer orders, not lower prices.' },
+    { need: 'funnel', conf: 'high', why: '653 North orders checked', t: 'In North, only <b>72% of orders got paid</b> in May, down from 93%. Other regions stayed at 91–92%.' },
+    { need: 'unusual', conf: 'low', why: 'May be missing data, not real', t: 'No orders at all on 18 and 19 May. This looks like missing data.' },
+    { need: 'compare', conf: 'high', why: 'Fair test: unlikely to be chance', t: 'App and Website orders really differ in May: app orders were paid less often.' },
+    { need: 'cohort', conf: 'med', why: 'Only 5 months of data', t: '31% of January’s new customers bought again by May.' },
+    { need: 'pareto', conf: 'high', why: 'Every paid order counted', t: 'The top 20% of cities bring 74% of revenue.' },
+    { need: 'target', conf: 'high', why: 'Against the target you set', t: 'May reached 92% of the ₹45L target.', when: () => state.sel.target !== 'none' } ],
+  todos: [{ t: 'Check the app payment step for North region customers.', ev: 'Paid share fell from 93% to 72% in North only. Back to 93% would bring about ₹3.0L a month (estimate).' }, { t: 'Look at Electronics stock and pricing for May.', ev: '18% fewer Electronics orders while the price per item stayed the same.' }],
+  caveats: [{ t: '18 and 19 May have no orders. If that is missing data, the drop is smaller (about ₹2.7L of the ₹6.6L).', act: 'Recompute without 18–19 May' }, { t: '"Likely causes" are patterns, not proof. Check the North payment issue with the app team before acting.' }],
+  whatif: { label: 'North orders that get paid', now: 72, min: 72, max: 98, unit: '%', calc: v => `+₹${Math.max(0, (653 * v / 100 - 470) * 2170 / 1e5).toFixed(1)}L a month`, note: 'Estimate: same number of North orders placed, same average order (₹2,170).' },
+  drill: { cols: ['order_id', 'order_date', 'region', 'channel', 'order_value', 'status'], rows: [['ORD-118204', '2026-05-03', 'North', 'App', '2,310', 'Paid'], ['ORD-118377', '2026-05-04', 'North', 'App', '1,250', 'Placed (not paid)'], ['ORD-118402', '2026-05-04', 'West', 'Website', '4,880', 'Delivered']] },
+  qa: ['Was the North drop only on the app?', 'Mostly. 93% of the North drop was app orders; website orders in North fell only ₹0.3L.'],
+  downloads: [],
+};
+PACKS.marketing.dash = {
+  title: 'Why fewer visitors are buying', sub: '1–20 Oct 2026 compared with 1–20 Sep 2026 (same days)',
+  kpis: () => [{ k: 'Visitors', v: '48,200', d: ['▲ 6.0%', 'up'], def: 'Unique people with at least one visit, bots and office traffic removed' },
+    { k: 'Sign-up rate', v: '9.8%', d: ['▼ 1.4 points', 'down'], def: 'People who signed up ÷ visitors' },
+    { k: 'Purchase conversion', v: '2.1%', d: ['▼ 0.4 points', 'down'], def: 'People who bought within 7 days ÷ visitors' },
+    { k: 'Purchases', v: '1,012', d: ['▼ 11.0%', 'down'], def: 'People with a purchase event' }],
+  trend: () => ({ title: 'Purchase conversion by week', sub: '% of visitors who bought', labels: ['1–7 Sep', '8–14', '15–21', '22–30', '1–7 Oct', '8–14', '15–20'], vals: [2.6, 2.5, 2.6, 2.5, 2.4, 1.9, 2.0], min: 1.5, max: 3, step: 0.5, hot: 5, hotFmt: v => `${v}%` }),
+  charts: () => [
+    { need: 'funnel', title: 'Funnel, 1–20 Oct', sub: 'People reaching each step within 7 days', items: [['Visit', 48200, 'soft'], ['Sign up', 4724], ['Add to cart', 2310], ['Checkout', 1420], ['Purchase', 1012]], fmt: N },
+    { need: 'attribution', title: 'Purchases by channel', sub: state.sel.attr === 'first' ? 'First-click credit' : state.sel.attr === 'linear' ? 'Shared credit' : 'Last-click credit', items: state.sel.attr === 'first' ? [['Instagram', 371], ['Google search', 223], ['Direct', 254], ['Email', 164]] : [['Google search', 402], ['Instagram', 288], ['Direct', 196], ['Email', 126]], fmt: N } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'All 1–20 Oct visitors counted', t: 'Purchase conversion fell from <b>2.5% to 2.1%</b>, even though visitors grew 6%.' },
+    { need: 'cause', conf: 'high', why: 'Mix vs real change split', t: '<b>About 40% of the drop is a mix change</b>: more visitors came from Instagram, which always converts less. Instagram’s own rate did not fall.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Bigger than normal weekly swings; pattern, not proof', t: 'Android checkout → purchase fell from 81% to 62% after app release 2.14 on 6 Oct. iPhone stayed at 80%.' },
+    { need: 'attribution', conf: 'med', why: 'Depends on the credit rule you chose', t: 'Google search gets 40% of purchases with last-click credit, but only 22% with first-click. Instagram starts more journeys than it finishes.' },
+    { need: 'compare', conf: 'high', why: 'Fair test: not significant', t: 'Landing page A and B convert the same (2.2% vs 2.1%). The difference is too small to trust.' },
+    { need: 'cohort', conf: 'med', why: 'Only 7 weeks of data', t: '24% of people who signed up in the first week of September came back in week 4.' },
+    { need: 'unusual', conf: 'low', why: 'Looks like bots', t: 'Traffic tripled on 14 Oct from one referral site, with 0 purchases.' } ],
+  todos: [{ t: 'Check the Android checkout page in app version 2.14.', ev: 'Only Android fell; iPhone stayed at 80%.' }, { t: 'Judge Instagram by first-click credit, not last-click.', ev: 'It starts 37% of buying journeys.' }],
+  caveats: [{ t: 'Visitors who block tracking (about 6%) are not counted.' }, { t: 'Credit per channel depends on the attribution rule (now: ' + 'last click' + ').', act: 'Show first-click view' }, { t: 'The 14 Oct spike looks like bots.', act: 'Recompute without 14 Oct' }],
+  whatif: { label: 'Android checkout → purchase', now: 62, min: 62, max: 90, unit: '%', calc: v => { const x = Math.max(0, Math.round(600 * v / 100 - 372)); return `+${x} purchases (+₹${(x * 2400 / 1e5).toFixed(1)}L)`; }, note: 'Estimate: about 600 Android checkouts in 20 days, average order ₹2,400.' },
+  drill: { cols: ['user_id', 'event', 'time (IST)', 'device', 'source'], rows: [['u-20931', 'checkout', '14 Oct, 11:32 pm', 'Android', 'instagram'], ['u-20931', '(no purchase)', '', 'Android', 'instagram'], ['u-30118', 'purchase', '15 Oct, 9:05 am', 'iPhone', 'google']] },
+  qa: ['Is the drop only on Android?', 'Mostly. Android explains about 60% of the drop; the rest is the Instagram mix change.'],
+  downloads: [['Audience list', 'People who reached checkout but did not buy']],
+};
+PACKS.churn.dash = {
+  title: 'Why more customers are leaving', sub: '1–20 Oct 2026 compared with 1–20 Sep 2026 (same days)',
+  kpis: () => [{ k: 'Active customers', v: '15,880', d: ['▼ 1.2%', 'down'], def: 'Customers with no cancel date, trials and staff left out' },
+    { k: 'Churn, month to date', v: '3.9%', d: ['▲ 0.8 points', 'down'], def: 'Cancelled 1–20 Oct ÷ customers on 1 Oct' },
+    { k: 'Revenue kept (NRR)', v: '97%', d: ['▼ 2 points', 'down'], def: 'This month’s revenue from last month’s customers ÷ last month’s revenue' },
+    { k: 'At-risk customers', v: '1,240', d: ['new group', 'flat'], def: 'Active less than once a week, on monthly plans, 1+ failed payment' }],
+  trend: () => ({ title: 'Monthly churn', sub: '% of customers who cancelled · Oct = 1–20 Oct (a rate, so comparable)', labels: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct (1–20)'], vals: [3.0, 3.1, 3.0, 3.1, 3.1, 3.9], min: 2, max: 4.5, step: 0.5, hot: 5, hotFmt: v => `${v}%` }),
+  charts: () => [
+    { need: 'cause', title: 'Churn rate by group', sub: '% who cancelled, Oct to date', items: [['3+ support tickets', 11.2, 'neg'], ['Autopay failed', 9.5, 'neg'], ['Basic plan', 5.1], ['Premium plan', 1.8]], fmt: pct },
+    { need: 'cohort', title: 'Still subscribed after 3 months', sub: 'By month joined', items: [['Joined Apr', 80], ['Joined May', 79], ['Joined Jun', 78], ['Joined Jul', 71, 'neg']], fmt: pct } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'Same days compared; bigger than normal swings', t: 'Churn rose from <b>3.1% to 3.9%</b> (1–20 Oct vs 1–20 Sep).' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Pattern, not proof', t: '<b>38% of October leavers</b> had a failed autopay in the 14 days before leaving.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Tickets may be a symptom', t: 'Customers with 3+ support tickets leave 4x more often.' },
+    { need: 'cohort', conf: 'med', why: '3 months of history per group', t: 'Customers who joined in July keep 71% after 3 months, compared with about 79% for earlier months.' },
+    { need: 'segments', conf: 'high', why: 'Clear group', t: '<b>1,240 customers look at risk</b>: active less than once a week, on monthly plans.' },
+    { need: 'unusual', conf: 'med', why: 'One-day spike', t: 'Cancellations spiked on 2 Oct, the day of the price-change email.' } ],
+  todos: [{ t: 'Retry failed autopay and send a reminder within 24 hours.', ev: '38% of leavers had a failed autopay first.' }, { t: 'Call the 1,240 at-risk customers.', ev: 'The list is in Downloads.' }],
+  caveats: [{ t: 'Blank cancel dates are treated as "still subscribed". If some are missing data, churn is understated.', act: 'Show churn with blanks as unknown' }, { t: 'Free-trial users are left out.' }, { t: 'Tickets and leaving move together; that does not prove tickets cause leaving.' }],
+  whatif: { label: 'Failed autopays fixed', now: 0, min: 0, max: 100, unit: '%', calc: v => { const x = Math.round(620 * 0.38 * v / 100 * 0.6); return `${x} customers kept (₹${(x * 612 / 1e5).toFixed(2)}L a month)`; }, note: 'Estimate: 620 leavers so far, 38% after a failed autopay, 6 in 10 would stay if fixed.' },
+  drill: { cols: ['customer_id', 'plan', 'tickets', 'autopay_failed', 'cancel_date'], rows: [['C-10518', 'Basic', '3', 'Yes', '2026-10-04'], ['C-11920', 'Basic', '0', 'Yes', '2026-10-09'], ['C-12002', 'Premium', '4', 'No', '2026-10-12']] },
+  qa: ['Are the leavers mostly new customers?', 'Partly. 44% of October leavers joined in the last 6 months, compared with 35% of all customers.'],
+  downloads: [['At-risk customer list', '1,240 customers, contact details hidden']],
+};
+PACKS.hr.dash = {
+  title: 'Why more people are leaving', sub: 'Last 12 months to 20 Oct 2026, compared with the 12 months before',
+  kpis: () => [{ k: 'Headcount', v: '2,118', d: ['▲ 1.6% since April', 'up'], def: 'Employees on 20 Oct, interns and contractors left out' },
+    { k: 'Voluntary attrition', v: '17.4%', d: ['▲ 3.1 points', 'down'], def: 'Resignations in 12 months ÷ average headcount' },
+    { k: 'Leavers in first year', v: '41%', d: ['▲ 6 points', 'down'], def: 'Leavers with tenure under 1 year ÷ all leavers' },
+    { k: 'Pay gap, same grade', v: '2.1%', d: ['within normal range', 'flat'], def: 'Median pay gap between men and women in the same grade and department (fairness check only)' }],
+  trend: () => ({ title: 'Resignations per month', sub: 'FY 2026-27 · Oct projected from 20 days (23 so far)', partial: true, labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'], vals: [21, 24, 22, 27, 31, 35, 36], min: 0, max: 40, step: 10, hot: 5, hotFmt: v => `${v}` }),
+  charts: () => [
+    { need: 'cause', title: 'Attrition by department', sub: '% who resigned, 12 months · groups under 10 people hidden', items: [['Sales', 28, 'neg'], ['Support', 24, 'neg'], ['Engineering', 12], ['Finance', 8]], fmt: pct },
+    { need: 'cause', title: 'Attrition by overtime', sub: '% who resigned', items: [['20+ hrs a month', 31, 'neg'], ['10–20 hrs', 17], ['Under 10 hrs', 13]], fmt: pct } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'All 12 months counted', t: 'Voluntary attrition rose to <b>17.4%</b>, from 14.3% a year earlier.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Pattern, not proof', t: 'People working <b>20+ overtime hours</b> a month leave 2.3x more often.' },
+    { need: 'cause', conf: 'high', why: 'Counts, not estimates', t: 'Sales and Support are 41% of staff but 64% of leavers.' },
+    { need: 'cohort', conf: 'med', why: 'Small groups merged', t: '41% of leavers left in their first year. The July joining batch left fastest.' },
+    { need: 'compare', conf: 'high', why: 'Fairness check only', t: 'Pay gap between men and women in the same grade and department: <b>2.1%</b>, within the normal range for this data.' },
+    { need: 'unusual', conf: 'med', why: 'Seasonal pattern', t: 'Resignations peak in September, right after bonuses are paid.' } ],
+  todos: [{ t: 'Review overtime in Sales and Support.', ev: '20+ overtime hours → 31% attrition.' }, { t: 'Strengthen the first 90 days (buddy, check-ins).', ev: '41% of leavers left in year one.' }],
+  caveats: [{ t: 'Gender and age were used only for the fairness check, never to explain who leaves.' }, { t: 'Groups with fewer than 10 people are hidden to protect privacy.' }, { t: '30% of exit reasons are blank.', act: 'Show results without exit reasons' }],
+  whatif: { label: 'Share of staff on 20+ overtime hours', now: 26, min: 5, max: 26, unit: '%', calc: v => { const x = Math.round((26 - v) * 2.1); return `${x} fewer leavers a year (₹${(x * 4.5 / 100).toFixed(2)}Cr hiring cost saved)`; }, note: 'Estimate: replacing one person costs about ₹4.5L.' },
+  drill: { cols: ['emp_id', 'department', 'grade', 'tenure', 'overtime', 'left'], rows: [['E-0977', 'Sales', 'G3', '0.8 yrs', '26 h', 'Resigned'], ['E-1022', 'Support', 'G2', '0.5 yrs', '22 h', 'Resigned'], ['E-0412', 'Engineering', 'G4', '3.1 yrs', '4 h', 'Employed']] },
+  qa: ['Is overtime higher for people with bad managers?', 'Not clearly. Overtime is high across most Sales managers; 3 managers have both high overtime and high attrition.'],
+  downloads: [],
+};
+PACKS.finance.dash = {
+  title: 'Where spending is over budget', sub: 'FY 2026-27, April to 20 October (year to date)',
+  kpis: () => [{ k: 'Spend so far', v: '₹14.2Cr', d: ['excl. GST', 'flat'], def: 'Sum of amounts, credits negative, USD at monthly average rate, inter-company left out' },
+    { k: 'vs budget', v: '+6.8%', d: ['▲ ₹90L over', 'down'], def: '(Actual − budget) ÷ budget, same period' },
+    { k: 'Year-end forecast', v: '₹25.1Cr', d: ['▲ ₹1.5Cr over budget', 'down'], def: 'Trend of last 6 months; likely range ₹24.6–25.7Cr' },
+    { k: 'Duplicate invoices', v: '14', d: ['₹18.4L at risk', 'down'], def: 'Same vendor + invoice number + amount' }],
+  trend: () => ({ title: 'Spend per month', sub: '₹ crore · budget ₹1.9Cr a month · Oct projected from 20 days (₹1.4Cr so far)', partial: true, labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'], vals: [1.9, 2.0, 2.1, 2.2, 2.3, 2.3, 2.2], min: 1, max: 2.5, step: 0.5, hot: 5, hotFmt: v => `₹${v}Cr` }),
+  charts: () => [
+    { need: 'target', title: 'Over or under budget, by cost centre', sub: '₹ lakh, year to date', items: [['Cloud & IT', 48, 'neg'], ['Marketing', 31, 'neg'], ['Travel', 12, 'neg'], ['Facilities', -1]], fmt: v => v < 0 ? `₹${-v}L under` : `+₹${v}L` },
+    { need: 'pareto', title: 'Biggest vendors', sub: '% of spend', items: [['AWS', 22], ['Google Ads', 14], ['Office lease', 11], ['Next 7 vendors', 24], ['402 others', 29, 'soft']], fmt: pct } ],
+  findings: [
+    { need: 'target', conf: 'high', why: 'Against the Budget sheet', t: 'Spend is <b>6.8% over budget</b> (₹14.2Cr vs ₹13.3Cr) for April to 20 October.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Pattern, not proof', t: '<b>Cloud & IT explains ₹48L (53%)</b> of the overrun. Cloud bills grew every month.' },
+    { need: 'pareto', conf: 'high', why: 'Every line counted', t: 'The top 10 vendors take 71% of spend.' },
+    { need: 'unusual', conf: 'high', why: 'Exact matches', t: '<b>14 likely duplicate invoices</b> worth ₹18.4L (same vendor, number and amount).' },
+    { need: 'forecast', conf: 'med', why: 'Assumes the trend continues', t: 'At this pace the year ends at <b>₹25.1Cr</b> (likely ₹24.6–25.7Cr), ₹1.5Cr over budget.' } ],
+  todos: [{ t: 'Stop payment on the 14 duplicate invoices and recover ₹18.4L.', ev: 'List in Downloads.' }, { t: 'Set a monthly cloud spending limit and review unused servers.', ev: 'Cloud bills grew about 6% every month.' }],
+  caveats: [{ t: 'USD bills converted at each month’s average rate.' }, { t: 'Amounts exclude GST.' }, { t: 'The forecast assumes the last 6 months’ trend continues.', act: 'Show run-rate forecast' }],
+  whatif: { label: 'Monthly growth of cloud bills', now: 6, min: 0, max: 6, unit: '%', calc: v => `Year end ₹${(25.1 - (6 - v) * 0.12).toFixed(1)}Cr`, note: 'Estimate: cloud is ₹62L a month now.' },
+  drill: { cols: ['date', 'vendor', 'invoice_no', 'cost_center', 'amount (₹)'], rows: [['2026-08-05', 'AWS', 'INV-88812', 'Cloud & IT', '9,12,000'], ['2026-08-05', 'AWS', 'INV-88812', 'Cloud & IT', '9,12,000 (duplicate)'], ['2026-09-04', 'AWS', 'INV-90211', 'Cloud & IT', '9,64,000']] },
+  qa: ['Which cloud services grew most?', 'Storage and data transfer. Together they grew 41% since June; compute grew 9%.'],
+  downloads: [['Duplicate invoice list', '14 pairs, ₹18.4L'], ['Variance report', 'Every cost centre vs budget']],
+};
+PACKS.survey.dash = {
+  title: 'Why customers are less happy', sub: 'Q3 2026 survey (July to September)',
+  kpis: () => [{ k: 'Valid responses', v: N(rowsAfter()), d: [`${N(P.rows - rowsAfter())} left out`, 'flat'], def: 'After removing too fast, same-answer, repeat and staff answers' },
+    { k: 'NPS, Q3', v: '+32', d: ['▼ 10 from July to Sep', 'down'], def: '% promoters (9–10) − % detractors (0–6)' },
+    { k: 'Staff helpful (agree)', v: '81%', d: ['▲ 2 points', 'up'], def: '% answering Agree or Strongly agree' },
+    { k: 'Happy with waiting time', v: '58%', d: ['▼ 9 points', 'down'], def: 'q3 flipped: % who disagree that the wait was too long' }],
+  trend: () => ({ title: 'NPS by fortnight', sub: 'July to September 2026', labels: ['Jul 1–15', '16–31', 'Aug 1–15', '16–31', 'Sep 1–15', '16–30'], vals: [37, 35, 35, 33, 28, 24], min: 20, max: 40, step: 5, hot: 5, hotFmt: v => `+${v}` }),
+  charts: () => [
+    { need: 'text', title: 'What unhappy customers wrote about', sub: '% of negative comments', items: [['Long wait', 34, 'neg'], ['Out of stock', 22], ['Billing errors', 11], ['Staff behaviour', 6]], fmt: pct },
+    { need: 'compare', title: 'NPS by city', sub: 'Groups under 30 answers hidden', items: [['Bengaluru', 35], ['Mumbai', 33], ['Delhi', 31], ['Pune', 14, 'neg']], fmt: v => `+${v}` } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'All valid answers', t: 'NPS fell from <b>+36 in July to +26 in September</b>.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Strongest link to low scores', t: '<b>Waiting time</b> is the strongest driver of low scores. Satisfaction with waiting fell from 67% to 58%.' },
+    { need: 'text', conf: 'med', why: '2,980 comments read', t: '"Long wait" appears in <b>34% of negative comments</b>, mostly about weekend billing queues.' },
+    { need: 'cause', conf: 'high', why: 'Large drop, enough answers', t: 'Pune stores fell most (NPS +14). 3 of 4 Pune stores changed billing software in August.' },
+    { need: 'compare', conf: 'high', why: 'Fair test: not significant', t: 'Delhi and Mumbai scores are not really different (the gap is within normal variation).' } ],
+  todos: [{ t: 'Add billing counters on weekends in the busiest stores.', ev: 'Long waits are the top complaint and the top driver.' }, { t: 'Check the new billing software in Pune stores.', ev: 'Pune NPS +14 vs +31 to +35 elsewhere.' }],
+  caveats: [{ t: 'Low-quality answers were left out (too fast, same answer everywhere, repeats, staff, outside survey dates). See "What was done".', act: 'Show results with them' }, { t: 'Only people who chose to answer are included. Unhappy customers may answer more often.' }, { t: 'Groups with fewer than 30 answers are hidden.' }],
+  whatif: { label: 'Customers happy with waiting time', now: 58, min: 58, max: 80, unit: '%', calc: v => `NPS about +${Math.round(32 + (v - 58) * 0.45)}`, note: 'Estimate based on how waiting time relates to scores today.' },
+  drill: { cols: ['response', 'store', 'score', 'comment'], rows: [['R-5521', 'Pune – FC Road', '3', '"Billing queue took 25 min…"'], ['R-5530', 'Pune – Baner', '5', '"New billing system is slow"'], ['R-5602', 'Koramangala', '9', '"Quick and friendly"']] },
+  qa: ['Do younger customers complain more about waiting?', 'Slightly. 25–34 mention waiting in 37% of negative comments vs 31% for others; the gap is small.'],
+  downloads: [['Comment themes', 'Every comment with its theme and feeling']],
+};
+PACKS.ops.dash = {
+  title: 'Why fewer tickets meet the SLA', sub: '1–20 Oct 2026 compared with 1–20 Sep 2026 (same days, business hours)',
+  kpis: () => [{ k: 'Tickets', v: N(rowsAfter()), d: ['▲ 18% vs same days in Sep', 'flat'], def: 'Tickets created, spam and merged tickets left out' },
+    { k: 'SLA met', v: '84%', d: ['▼ 7 points', 'down'], def: 'Tickets solved within target (P1 4h, P2 24h, P3 72h) in business hours' },
+    { k: 'Time to resolve', v: '6.2h · 41h', d: ['median · slowest 10%', 'flat'], def: 'Median and 90th percentile, business hours, open tickets left out', small: 1 },
+    { k: 'Reopened', v: '9%', d: ['▲ 2 points', 'down'], def: 'Tickets reopened after being closed' }],
+  trend: () => ({ title: 'SLA met by week', sub: '% of tickets solved within target', labels: ['1–7 Sep', '8–14', '15–21', '22–30', '1–7 Oct', '8–14', '15–20'], vals: [92, 91, 91, 90, 88, 80, 83], min: 70, max: 100, step: 10, hot: 5, hotFmt: v => `${v}%` }),
+  charts: () => [
+    { need: 'cause', title: 'SLA misses by category', sub: '% of all misses', items: [['Refunds', 38, 'neg'], ['Login issues', 21], ['Delivery delay', 19], ['Others', 22, 'soft']], fmt: pct },
+    { need: 'sla', title: 'Slowest 10% of tickets, by team', sub: 'Hours (business hours)', items: [['Team A', 29], ['Team B', 33], ['Team C', 58, 'neg']], fmt: v => `${v}h` } ],
+  findings: [
+    { need: 'describe', conf: 'high', why: 'Same days compared', t: 'SLA met fell from <b>91% to 84%</b>.' },
+    { need: 'cause', conf: 'med', likely: 1, why: 'Started on the policy date', t: '<b>Refund tickets grew 2.4x</b> after the 12 Oct refund policy change and take 3x longer.' },
+    { need: 'sla', conf: 'high', why: 'Median and slowest 10% shown', t: 'The slowest 10% of tickets take <b>41 hours or more</b>. The average (14h) hides this.' },
+    { need: 'unusual', conf: 'med', why: 'Repeats every week', t: 'The backlog builds every Sunday, when only 2 agents are on shift.' },
+    { need: 'compare', conf: 'med', why: 'Enough tickets per team', t: 'Team C is slowest on refunds (58h for the slowest 10%) and has the most new joiners.' } ],
+  todos: [{ t: 'Add 3 agents to the refunds queue until the backlog clears.', ev: 'Refunds are 38% of SLA misses.' }, { t: 'Add a refund status tracker in the app.', ev: '"Refund not received" is the top phrase in tickets.' }],
+  caveats: [{ t: 'Time is counted in business hours (Mon–Sat, 9am–6pm).' }, { t: '312 tickets are still open and not in time-to-resolve.', act: 'Show open tickets' }, { t: '1–20 Oct is compared with 1–20 Sep (same days).' }],
+  whatif: { label: 'Extra agents on refunds', now: 0, min: 0, max: 8, unit: '', calc: v => `SLA met about ${Math.min(95, 84 + v * 1.6).toFixed(0)}%`, note: 'Estimate: each agent clears about 35 refund tickets a day.' },
+  drill: { cols: ['ticket_id', 'category', 'priority', 'team', 'hours', 'SLA'], rows: [['T-771203', 'Refunds', 'P2', 'Team C', '61', 'Missed'], ['T-771390', 'Refunds', 'P2', 'Team C', 'open', '—'], ['T-771455', 'Login', 'P3', 'Team A', '5', 'Met']] },
+  qa: ['Are refund tickets slow on all channels?', 'Yes, but email is worst: 52h for the slowest 10%, compared with 31h on chat.'],
+  downloads: [['Staffing forecast', 'Tickets per day, next 2 weeks']],
 };
 
-// ================= State =================
-const state = { step: 'upload', visited: new Set(['upload']), mode: 'guided', goalText: 'Why did revenue drop in May?', goalShown: false,
-  quickRan: false, second: false, sel: {}, roles: {}, after: true, region: 'All', hidden: new Set(), whatif: 93, qa: null, customRules: 0, running: false };
-const history = [];
-for (const groups of Object.values(OPTIONS)) for (const g of groups) state.sel[g.key] = recOf(g);
-COLUMNS.forEach(c => { state.roles[c[0]] = c[1]; });
-function recOf(g) { return g.multi ? new Set(g.choices.filter(c => c.rec).map(c => c.v)) : g.choices.find(c => c.rec).v; }
-const expert = () => state.sel.level === 'expert';
-const groupsOf = id => (OPTIONS[id] || []).filter(g => !g.when || g.when());
+// ================= Options (built from the current pack) =================
+let P = PACKS.sales, OPTIONS = {};
+function buildOptions() {
+  const V = P.V, O = { upload: [], usecase: [], columns: [], goal: [], clean: [], rules: [], shape: [], explore: [], features: [], analyse: [] };
+  if (V.sheets) O.upload.push({ key: 'sheet', label: 'Which sheet?', sub: `${V.sheets.length} sheets`, choices: V.sheets.map((s, i) => C(s.toLowerCase(), s, i ? 'Another sheet in the file.' : 'The first sheet with data.', L('keep', `Using the sheet "${s}"`), { rec: i === 0 })) });
+  if (V.titleRow) O.upload.push({ key: 'header', label: 'Where are the column names?', choices: [C('auto', 'Find them for me', 'Row 1 is a title. The names are in row 2.', L('fix', 'Skipped the title row; column names are in row 2'), { rec: true }), C('row1', 'Row 1', 'Row 1 only has a title, so this gives wrong names.', L('keep', 'Column names taken from row 1'))] });
+  if (V.junk) O.upload.push({ key: 'junk', label: 'Rows that are not data', sub: V.junk.text, choices: [C('drop', 'Remove them', 'Total and note rows would be counted as data.', L('drop', `Removed ${V.junk.text}`, V.junk.n), { rec: true }), C('keep', 'Keep them', 'Totals will be wrong.', L('keep', `Kept ${V.junk.text}`))] });
+  if (P.allowSecond) O.upload.push({ key: 'join', label: 'Joining the two files', sub: 'matched on customer_id', when: () => state.second, choices: [C('all', 'Keep all orders', '97% matched. 374 orders without a customer record are kept.', L('fix', 'Joined customers.csv on customer_id (97% matched)'), { rec: true }), C('matched', 'Only matched orders', 'Removes 374 orders.', L('drop', 'Joined customers.csv; removed 374 unmatched orders', 374))] });
 
-const $ = (s, el = document) => el.querySelector(s);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const TAGS = { fix: 'Fixed', flag: 'Marked', drop: 'Removed', keep: 'Kept', find: 'Found' };
+  O.usecase.push({ key: 'case', label: 'What kind of data is this?', sub: 'sets good starting choices', choices: [C('auto', `Let the app decide (${P.short})`, `Looks like ${P.name.toLowerCase()}: it has ${P.detect}.`, L('keep', `Use case: ${P.name} (suggested by the app)`), { rec: true }), ...Object.entries(PACKS).map(([id, p]) => C(id, p.short, p.name, L('keep', `Use case: ${p.name} (your choice)`)))] });
+  O.usecase.push({ key: 'level', label: 'How much control do you want?', choices: [C('simple', 'Simple', 'Only the main choices. Everything else uses the recommended setting.', null, { rec: true }), C('expert', 'Expert', 'Shows every fine-tuning choice, marked "Expert".', L('keep', 'Expert mode on'))] });
+
+  if (V.pii) O.columns.push({ key: 'pii', label: 'Personal details found', sub: V.pii, choices: [C('mask', 'Hide them', 'Shown as r****@gmail.com. Still counts people correctly. Never sent to the AI.', L('fix', `Hid personal details (${V.pii})`), { rec: true }), C('remove', 'Remove the columns', 'Safest if you share the results widely.', L('drop', `Removed ${V.pii}`)), C('keep', 'Keep as is', 'Only if you are allowed to use them. Never sent to the AI.', L('keep', 'Kept personal details visible'))] });
+  if (V.sensitive) O.columns.push({ key: 'sensitive', label: 'Sensitive columns found', sub: V.sensitive, choices: [C('fair', 'Use only for fairness checks', 'Never used to explain who leaves or who scores low. Only to check treatment is fair.', L('keep', `Sensitive columns (${V.sensitive}) used only for fairness checks`), { rec: true }), C('never', 'Do not use at all', '', L('drop', `Sensitive columns (${V.sensitive}) not used`)), C('allow', 'Allow everywhere', 'Risky: results may be unfair or illegal to act on.', L('flag', `Sensitive columns allowed in all analysis`))] });
+  if (P.time) O.columns.push({ key: 'fy', label: 'Your financial year starts in', choices: [C('apr', 'April', 'Usual in India. FY 2026-27 runs April 2026 to March 2027.', L('keep', 'Financial year starts in April'), { rec: true }), C('jan', 'January', 'Calendar year.', L('keep', 'Financial year starts in January'))] });
+  O.columns.push({ key: 'numfmt', label: 'Show big numbers as', choices: [C('in', '₹12.5L and ₹1.4Cr', 'Lakh and crore.', null, { rec: true }), C('intl', '₹1.25M and ₹14M', 'Million.', L('keep', 'Numbers shown in millions'))] });
+
+  O.goal.push(...(P.extra.goal || []));
+
+  if (V.blanks) O.clean.push({ key: 'blanks', multi: true, label: 'What counts as a blank?', sub: 'found these blank-looking values', help: V.blanksHelp, choices: V.blanks.map(b => C(b.v, b.t, '', b.n ? L(b.warn ? 'flag' : 'fix', `Treated ${N(b.n)} cells written ${b.t} as blank`) : null, { rec: !!b.rec })) });
+  if (V.dup) { const d = V.dup; O.clean.push({ key: 'dup', label: 'What counts as a copy?', sub: `${N(d.exact)} exact copies · ${N(d.keyN)} with the same ${d.key}`, choices: [
+    C('exact', 'Exact same row', 'Two rows are copies only if every value matches.', L('drop', `Removed ${N(d.exact)} rows that were exact copies`, d.exact), { rec: d.rec === 'exact' }),
+    C('key', `Same ${d.key}`, d.keyWarn || 'Rows with the same key count as copies even if other values differ.', L('drop', d.keyText || `Removed ${N(d.keyN)} rows with the same ${d.key}`, d.keyN), { rec: d.rec === 'key' }),
+    C('keep', 'Keep every row', 'Nothing is removed. Totals may count some things twice.', L('keep', `Kept all rows (${N(d.exact)} copies stay in)`))] });
+    O.clean.push({ key: 'dupKeep', expert: true, label: 'Which copy to keep?', choices: [C('first', 'The first one', 'Keeps the row that appears first.', null, { rec: d.keepRec !== 'last' }), C('last', 'The latest one', 'Good when later rows are corrections or updates.', null, { rec: d.keepRec === 'last' })] }); }
+  if (V.num) { const u = V.num; const std = [C('median', 'Middle value', `Fills blanks with the middle value (${u.med}). Not pulled up by a few very large values.`, L('fix', `Filled ${N(u.n)} blank ${u.col} values with the middle value`)), C('mean', 'Average', `Fills blanks with the average (${u.mean}).`, L('fix', `Filled ${N(u.n)} blank ${u.col} values with the average`)), C('similar', 'Copy from similar rows', 'Guesses each blank from rows that look alike.', L('fix', `Filled ${N(u.n)} blank ${u.col} values using similar rows`)), C('drop', 'Remove those rows', `Loses ${u.pct} of the data.`, L('drop', `Removed ${N(u.n)} rows with a blank ${u.col}`, u.n))];
+    let ch = u.only || [...(u.extra || []), ...std]; if (!ch.some(c => c.rec)) ch = ch.map(c => ({ ...c, rec: c.v === 'median' }));
+    O.clean.push({ key: 'num', label: 'Blank numbers', sub: `${u.col}: ${N(u.n)} blanks (${u.pct})`, choices: ch });
+    if (V.groupCol) O.clean.push({ key: 'numGroup', expert: true, label: 'Fill blanks using', choices: [C('all', 'All rows', 'One value for everyone.', null, { rec: true }), C('grp', `Each ${V.groupCol} separately`, 'Better when groups differ.', L('fix', `Blanks filled separately for each ${V.groupCol}`))] });
+    O.clean.push({ key: 'mark', expert: true, label: 'Mark filled values', choices: [C('on', 'Yes, add a column', `Adds ${u.col}_was_blank, so you can tell real values from filled ones.`, L('flag', `Added a column marking filled ${u.col} values`), { rec: true }), C('off', 'No', 'Filled values look like real ones.', null)] }); }
+  if (V.cat) { const c = V.cat, unk = c.unknownText || '"Unknown"'; O.clean.push({ key: 'cat', label: 'Blank categories', sub: `${c.col}: ${N(c.n)} blanks (${c.pct})`, choices: [C('frequent', 'Most common value', `Fills blanks with ${c.top}.`, L('fix', `Filled ${N(c.n)} blank ${c.col} values with ${c.top}`), { rec: (c.rec || 'frequent') === 'frequent' }), C('unknown', `Mark as ${unk}`, 'Keeps it honest: they show up as their own group.', L('fix', `Marked ${N(c.n)} blank ${c.col} values as ${unk}`), { rec: c.rec === 'unknown' }), C('drop', 'Remove those rows', '', L('drop', `Removed ${N(c.n)} rows with a blank ${c.col}`, c.n))] }); }
+  if (V.spell) { const s = V.spell; O.clean.push({ key: 'spell', label: 'Same thing, spelled differently', sub: s.text, choices: [C('merge', 'Merge them', 'Uses one name for each. You can see and undo every merge.', L('fix', `Merged ${s.n} spellings into ${s.into} (${N(s.cells)} cells)`), { rec: true }), C('leave', 'Leave as is', 'The same thing will appear several times in charts.', L('keep', 'Left spellings as they are'))] }); }
+  if (V.empty) { const e = V.empty; O.clean.push({ key: 'empty', label: 'Mostly empty columns', sub: `${e.col}: ${e.pct}% blank`, choices: [C('drop', 'Remove if more than 60% blank', 'A column this empty usually misleads.', L('drop', `Removed the ${e.col} column (${e.pct}% blank)`), { rec: (e.rec || 'drop') === 'drop' }), C('keep', 'Keep it', e.keepWhy || 'Kept as is.', L('keep', `Kept the ${e.col} column (${e.pct}% blank)`), { rec: e.rec === 'keep' })] }); }
+  if (V.out) { const o = V.out; O.clean.push({ key: 'out', label: `Unusual ${o.col} values`, sub: `${N(o.n)} far from the rest`, choices: [C('flag', 'Mark them, keep them', 'Adds a column saying which rows look unusual. Nothing is changed.', L('flag', `Marked ${N(o.n)} unusual ${o.col} values`), { rec: true }), C('cap', 'Pull down to a limit', `Values above ${o.cap} are set to ${o.cap}.`, L('fix', `Pulled ${N(o.n)} unusual ${o.col} values down to ${o.cap}`)), C('drop', 'Remove those rows', 'Real big values would be lost too.', L('drop', `Removed ${N(o.n)} rows with unusual ${o.col}`, o.n))] });
+    O.clean.push({ key: 'outHow', expert: true, label: 'How strict to be about "unusual"', choices: [C('normal', 'Normal (1.5 × spread)', `Finds ${N(o.n)} values.`, null, { rec: true }), C('loose', 'Only extreme (3 × spread)', `Finds ${N(o.loose)} values.`, null), ...(o.hint ? [C('group', 'Within each group', o.hint, null)] : [])] }); }
+  if (V.trim) O.clean.push({ key: 'trim', label: 'Extra spaces in text', sub: `${N(V.trim)} cells`, choices: [C('trim', 'Remove extra spaces', '"Pune " and "Pune" become the same.', L('fix', `Removed extra spaces in ${N(V.trim)} cells`), { rec: true }), C('leave', 'Leave as is', '', L('keep', 'Left extra spaces'))] });
+  O.clean.push(...(P.extra.clean || []));
+
+  O.rules.push(...P.rules.map(r => ({ ...r })));
+
+  if (V.dateMix && V.dateMix.ambig !== false) O.shape.push({ key: 'dateRead', label: 'How should 04/05/2026 be read?', sub: `${V.dateMix.col}: ${V.dateMix.text}`, choices: [C('dayfirst', 'Day first (4 May)', 'Most rows already look day-first (some days are above 12).', L('fix', `Read dates in ${V.dateMix.col}, day first`), { rec: true }), C('monthfirst', 'Month first (5 April)', 'Pick this if the file came from a US system.', L('fix', `Read dates in ${V.dateMix.col}, month first`))] });
+  if (P.time) O.shape.push({ key: 'dateOut', label: 'Show dates as', choices: [C('iso', '2026-05-04', 'Sorts correctly everywhere.', L('fix', 'Dates shown as 2026-05-04'), { rec: true }), C('dmy', '04-05-2026', 'Common in India.', L('fix', 'Dates shown as 04-05-2026')), C('long', '4 May 2026', 'Easiest to read.', L('fix', 'Dates shown as 4 May 2026'))] });
+  if (V.numtext) O.shape.push({ key: 'numtext', label: 'Numbers written as text', sub: `${N(V.numtext.n)} values like ${V.numtext.ex}`, choices: [C('fix', 'Turn into numbers', 'So they can be added up. Brackets become negative.', L('fix', `Turned ${N(V.numtext.n)} text values into numbers`), { rec: true }), C('leave', 'Leave as is', 'These will be left out of totals.', L('keep', `Left ${N(V.numtext.n)} number values as text`))] });
+  if (V.rename) O.shape.push({ key: 'names', label: 'Column names', choices: [C('clean', 'Simple style', '"Order Value" becomes order_value.', L('fix', `Renamed ${V.rename} columns to a simple style`), { rec: true }), C('keep', 'Keep original', '', L('keep', 'Kept original column names'))] });
+  O.shape.push(...(P.extra.shape || []));
+  if (P.exclude) O.shape.push({ key: 'exclude', multi: true, label: 'Leave out these rows', help: 'Rows that are not real business activity.', choices: [...P.exclude.map(x => C(x.v, x.t, '', L('drop', x.log, x.n), { rec: !!x.rec })), C('none', 'Nothing else', '', null, { rec: !P.exclude.some(x => x.rec) })] });
+  if (P.calc) O.shape.push({ key: 'calc', label: 'Add a calculated column', choices: [C('none', 'None', 'No extra columns.', null), ...P.calc.map(c => C(c.v, c.t, c.h, L('fix', `Added ${c.t}`), { rec: !!c.rec }))] });
+
+  O.explore.push({ key: 'cols', label: 'Which columns to look at', choices: [C('all', 'All useful columns', `${V.usable} columns. Labels like IDs are skipped.`, L('find', `Looked at ${V.usable} useful columns`), { rec: true }), C('pick', 'Let me pick', 'In the real app you tick the columns.', L('find', 'Looked at the columns you picked'))] });
+  O.explore.push({ key: 'charts', label: 'How many charts', choices: [C('12', 'Top 12', 'The 12 charts that show the most.', L('find', 'Made the 12 most useful charts'), { rec: true }), C('6', 'Top 6', '', L('find', 'Made the 6 most useful charts')), C('all', `Every chart (${V.charts})`, '', L('find', `Made every chart (${V.charts})`))] });
+
+  if (P.time) O.features.push({ key: 'dateParts', label: 'Split dates into parts', choices: [C('on', 'Yes', 'Adds month, weekday, weekend and financial-year columns.', L('fix', 'Added month, weekday, weekend and financial-year columns'), { rec: true }), C('off', 'No', '', L('keep', 'Dates left as one column'))] });
+  O.features.push({ key: 'ids', label: 'Label-only columns', sub: V.ids, choices: [C('aside', 'Set them aside', 'They name rows but explain nothing.', L('keep', `Set aside ${V.ids} (labels only)`), { rec: true }), C('keep', 'Use them', 'Rarely useful.', L('keep', `Kept ${V.ids} in the analysis`))] });
+  O.features.push({ key: 'select', label: `Which columns matter for ${V.target}`, choices: [C('auto', 'Rank them for me', `Top three: ${V.top3}.`, L('find', `Ranked columns: ${V.top3} matter most`), { rec: true }), C('manual', 'I will choose', '', L('find', 'Using the columns you chose'))] });
+  if (V.twins) O.features.push({ key: 'twins', expert: true, label: 'Columns that say the same thing', sub: V.twins, choices: [C('one', 'Keep one', 'Causes are not split between twins.', L('keep', `Kept one of ${V.twins}`), { rec: true }), C('both', 'Keep both', '', null)] });
+
+  O.analyse.push({ key: 'kinds', multi: true, label: 'What to work out', help: 'Greyed-out ones are not possible with this data; hover to see why.', choices: ANALYSES.map(([id, t, h]) => P.analyses.includes(id) ? C(id, t, h, L('find', P.alog[id] || t), { rec: P.recA.includes(id) }) : C(id, t, P.na[id] || 'Not suited to this data', null, { disabled: true, na: true })) });
+  O.analyse.push(...(P.extra.analyse || []));
+  O.analyse.push({ key: 'minGroup', expert: true, label: 'Smallest group to trust', when: () => !P.V.minPeople, choices: [C('30', '30 rows', 'Smaller groups are not used for conclusions.', L('keep', 'Groups under 30 rows not used for conclusions'), { rec: true }), C('10', '10 rows', 'More chance of false patterns.', L('flag', 'Groups as small as 10 rows used'))] });
+  O.analyse.push({ key: 'fdr', expert: true, label: 'When many groups are checked', choices: [C('adj', 'Adjust for chance findings', 'With 100 groups, about 5 look unusual by luck. This removes them.', L('keep', 'Adjusted for chance findings across many groups'), { rec: true }), C('raw', 'Do not adjust', 'More findings, more false ones.', L('flag', 'No adjustment for many groups'))] });
+  OPTIONS = O;
+}
+
+// ================= State =================
+const state = {};
+const history = [];
+function resetState(packId) {
+  P = PACKS[packId]; buildOptions();
+  Object.assign(state, { pack: packId, problem: null, step: 'upload', visited: new Set(['upload']), stale: new Set(), mode: 'guided', goalText: P.goals[0], goalShown: false,
+    quickRan: false, second: false, sel: {}, roles: {}, after: true, region: 'All', hidden: new Set(), whatif: P.dash.whatif.now, qa: null, customRules: 0, drill: null, caveatDone: new Set() });
+  history.length = 0;
+  for (const g of allGroups()) state.sel[g.key] = recOf(g);
+  P.cols.forEach(c => { state.roles[c[0]] = c[1]; });
+}
+const allGroups = () => Object.values(OPTIONS).flat();
+function recOf(g) { return g.multi ? new Set(g.choices.filter(c => c.rec).map(c => c.v)) : (g.choices.find(c => c.rec) || g.choices[0]).v; }
+const expert = () => state.sel.level === 'expert';
+const kinds = () => state.sel.kinds || new Set();
+const visible = g => (!g.need || kinds().has(g.need)) && (!g.when || g.when());
+const groupsOf = id => (OPTIONS[id] || []).filter(visible);
 
 function snapshot() {
   const sel = {}; for (const [k, v] of Object.entries(state.sel)) sel[k] = v instanceof Set ? new Set(v) : v;
-  history.push({ sel, roles: { ...state.roles }, second: state.second, customRules: state.customRules });
+  history.push({ sel, roles: { ...state.roles }, second: state.second, customRules: state.customRules, stale: new Set(state.stale) });
   if (history.length > 50) history.shift();
 }
 function undo() {
   const h = history.pop(); if (!h) return;
-  state.sel = h.sel; state.roles = h.roles; state.second = h.second;
+  state.sel = h.sel; state.roles = h.roles; state.second = h.second; state.stale = h.stale;
   while (state.customRules > h.customRules) { OPTIONS.rules.pop(); state.customRules--; }
   toast('Undid your last change'); render();
+}
+// Changing a step makes later, already-visited steps out of date
+function markStale(fromStep) {
+  const i = STEPS.findIndex(s => s.id === fromStep);
+  STEPS.slice(i + 1).forEach(s => { if (state.visited.has(s.id) && s.id !== state.step) state.stale.add(s.id); });
 }
 
 function changedCount(id) {
@@ -497,21 +935,29 @@ function changedCount(id) {
     if (g.multi) return n + (r.size !== s.size || [...r].some(v => !s.has(v)) ? 1 : 0);
     return n + (r !== s ? 1 : 0);
   }, 0);
-  if (id === 'columns') n += COLUMNS.filter(c => state.roles[c[0]] !== c[1]).length;
+  if (id === 'columns') n += P.cols.filter(c => state.roles[c[0]] !== c[1]).length;
   return n;
 }
 function logFor(id) {
   const out = [];
   if (id === 'columns') {
-    const ch = COLUMNS.filter(c => state.roles[c[0]] !== c[1]);
-    out.push(['keep', `Confirmed what each of the ${COLUMNS.length} columns is`]);
-    ch.forEach(c => out.push(['fix', `You changed ${c[0]} from "${c[1]}" to "${state.roles[c[0]]}"`]));
+    out.push(['keep', `Confirmed what each of the ${P.cols.length} columns is`, 0]);
+    P.cols.filter(c => state.roles[c[0]] !== c[1]).forEach(c => out.push(['fix', `You changed ${c[0]} from "${c[1]}" to "${state.roles[c[0]]}"`, 0]));
   }
   for (const g of groupsOf(id)) {
     if (g.multi) { for (const c of g.choices) if (state.sel[g.key].has(c.v) && c.log) out.push(c.log); }
     else { const c = g.choices.find(c => c.v === state.sel[g.key]); if (c && c.log) out.push(c.log); }
   }
   return out;
+}
+const DATA_STEPS = ['upload', 'columns', 'clean', 'rules', 'shape'];
+function rowsAfter() { return P.rows - DATA_STEPS.flatMap(logFor).reduce((s, l) => s + (l[0] === 'drop' ? (l[2] || 0) : 0), 0); }
+
+// Role-change consequences (step dependency): a "number" turned into a category no longer gets number filling
+function roleWarnings() {
+  const w = [];
+  if (P.V.num && state.roles[P.V.num.col] && !/Number/.test(state.roles[P.V.num.col])) w.push(`You marked ${P.V.num.col} as "${state.roles[P.V.num.col]}", so the "Blank numbers" choice for it no longer applies. It will be treated like a category.`);
+  return w;
 }
 
 // ================= Render helpers =================
@@ -522,106 +968,93 @@ function renderTop() {
 function renderRail() {
   const idx = STEPS.findIndex(s => s.id === state.step);
   $('#rail').innerHTML = STEPS.map((s, i) => {
-    const done = state.visited.has(s.id) && s.id !== state.step && (i < idx || state.quickRan);
-    const ch = changedCount(s.id);
+    const done = state.visited.has(s.id) && s.id !== state.step && (i < idx || state.quickRan) && !state.stale.has(s.id);
+    const ch = changedCount(s.id), st = state.stale.has(s.id);
     return `<li class="${done ? 'done' : ''}"><button data-go="${s.id}" ${s.id === state.step ? 'aria-current="step"' : ''}>
-      <span class="dot">${done ? '✓' : i + 1}</span>${esc(s.title)}${ch ? `<span class="changed" title="${ch} changed from recommended">${ch}</span>` : ''}</button></li>`;
+      <span class="dot">${done ? '✓' : i + 1}</span>${esc(s.title)}${st ? '<span class="stale" title="An earlier step changed. Re-check this step.">needs re-run</span>' : ch ? `<span class="changed" title="${ch} changed from recommended">${ch}</span>` : ''}</button></li>`;
   }).join('');
 }
 function optionsHTML(id) {
   const all = groupsOf(id), shown = all.filter(g => !g.expert || expert()), hiddenN = all.length - shown.length;
+  if (!all.length) return '<p class="counter">No choices needed for this step with this data.</p>';
   return shown.map(g => {
     const sel = g.multi ? null : g.choices.find(c => c.v === state.sel[g.key]);
-    const help = g.multi ? (g.key === 'blanks' ? 'Values you tick are treated as "no value". Zero is usually a real number, so it is off.' : 'Tick as many as you need. Recommended ones are already on.') : sel.h;
-    return `<div class="opt"><div class="opt-label">${esc(g.label)}${g.expert ? '<span class="xp">Expert</span>' : ''}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</div>
+    const help = g.multi ? (g.help || 'Tick as many as you need. Recommended ones are already on.') : (sel && sel.h) || '';
+    return `<div class="opt"><div class="opt-label">${esc(g.label)}${g.expert ? '<span class="xp">Expert</span>' : ''}${g.need ? `<span class="xp">for: ${esc(ANALYSES.find(a => a[0] === g.need)[1])}</span>` : ''}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</div>
       <div class="choices" role="group" aria-label="${esc(g.label)}">${g.choices.map(c => {
         const on = g.multi ? state.sel[g.key].has(c.v) : state.sel[g.key] === c.v;
-        return `<button class="choice" data-key="${g.key}" data-v="${c.v}" aria-pressed="${on}" ${c.disabled ? 'disabled' : ''} title="${esc(c.h)}">${esc(c.t)}${c.rec ? '<span class="rec">Recommended</span>' : ''}</button>`;
-      }).join('')}</div><p class="help">${esc(help)}</p></div>`;
+        return `<button class="choice" data-key="${g.key}" data-v="${c.v}" aria-pressed="${on}" ${c.disabled ? 'disabled' : ''} title="${esc(c.h || '')}">${esc(c.t)}${c.rec ? '<span class="rec">Recommended</span>' : ''}${c.na ? '<span class="na">not possible</span>' : ''}</button>`;
+      }).join('')}</div>${help ? `<p class="help">${esc(help)}</p>` : ''}</div>`;
   }).join('') + (hiddenN ? `<p class="hiddenopts">${hiddenN} fine-tuning choice${hiddenN > 1 ? 's' : ''} use the recommended setting. <button class="btn link" data-level="expert">Show them (Expert)</button></p>` : '');
 }
+const logLi = ([t, s]) => `<li><span class="tag t-${t}">${TAGS[t]}</span><span>${esc(s)}</span></li>`;
 function logHTML(id, title = 'What this step changed') {
   const items = logFor(id), ch = changedCount(id);
   return `<section class="panel log" aria-live="polite"><h2>${title}</h2>
     <p class="counter">${ch ? `${ch} choice${ch > 1 ? 's' : ''} changed from recommended` : 'Using all recommended choices'}</p>
-    <ul>${items.map(([t, s]) => `<li><span class="tag ${t}">${TAGS[t]}</span><span>${esc(s)}</span></li>`).join('')}</ul></section>`;
+    <ul>${items.map(logLi).join('') || '<li><span class="counter">Nothing changed.</span></li>'}</ul></section>`;
 }
 function navHTML(back, next, label = 'Apply and continue', reset = true) {
   return `<div class="nav">${back ? `<button class="btn" data-go="${back}">Back</button>` : '<span></span>'}
-    <div class="row">${next && reset ? `<button class="btn link" data-reset>Reset this step to recommended</button>` : ''}${next ? `<button class="btn primary" data-go="${next}">${label}</button>` : ''}</div></div>`;
+    <div class="row">${next && reset ? '<button class="btn link" data-reset>Reset this step to recommended</button>' : ''}${next ? `<button class="btn primary" data-go="${next}">${label}</button>` : ''}</div></div>`;
 }
 const head = (eyebrow, title, lede) => `<div class="page-head"><span class="eyebrow">${eyebrow}</span><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>`;
-const stepNo = id => `Step ${STEPS.findIndex(s => s.id === id) + 1} of ${STEPS.length}`;
+const stepNo = id => `Step ${STEPS.findIndex(s => s.id === id) + 1} of ${STEPS.length} · ${P.short}`;
 function stepPage(id, title, lede, back, next, extraTop = '', extra = '', label) {
   return `<div class="page">${head(stepNo(id), title, lede)}${extraTop}
     <div class="work"><section class="panel stack">${optionsHTML(id)}</section>${logHTML(id)}</div>${extra}${navHTML(back, next, label)}</div>`;
 }
 
 // ================= Charts =================
-function lineChart(labels, vals, { min, max, step, hot = -1 }) {
-  const W = 520, H = 210, L = 40, R = 14, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
-  const x = i => L + (iw * i) / (labels.length - 1), y = v => T + ih * (1 - (v - min) / (max - min));
+function lineChart(t) {
+  const { labels, vals, min, max, step, hot = -1, hotFmt = v => v } = t;
+  const W = 520, H = 210, L0 = 44, R0 = 14, T = 12, B = 28, iw = W - L0 - R0, ih = H - T - B;
+  const x = i => L0 + (iw * i) / (labels.length - 1), y = v => T + ih * (1 - (v - min) / (max - min));
   let g = '';
-  for (let v = min; v <= max + 1e-9; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  const pts = vals.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-  const area = `${x(0)},${y(min)} ${pts} ${x(vals.length - 1)},${y(min)}`;
-  const dots = vals.map((v, i) => `<circle class="pt ${i === hot ? 'hot' : ''}" cx="${x(i)}" cy="${y(v)}" r="${i === hot ? 5.5 : 3.5}"/>`).join('');
-  const xl = labels.map((l, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${l}</text>`).join('');
-  const hl = hot >= 0 ? `<text class="lbl" x="${x(hot) - 10}" y="${y(vals[hot]) + 4}" text-anchor="end">₹${vals[hot]}L</text>` : '';
-  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue by month">${g}<polygon class="area" points="${area}"/><polyline class="line" points="${pts}"/>${dots}${xl}${hl}</svg>`;
+  for (let v = min; v <= max + 1e-9; v += step) g += `<line class="grid" x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(2)}</text>`;
+  const last = vals.length - 1, solid = t.partial ? vals.slice(0, last) : vals;
+  const pts = solid.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const proj = t.partial ? `<polyline class="line" style="stroke-dasharray:5 5" points="${x(last - 1)},${y(vals[last - 1])} ${x(last)},${y(vals[last])}"/><text x="${x(last)}" y="${y(vals[last]) - 12}" text-anchor="end">projected</text>` : '';
+  const area = `${x(0)},${y(min)} ${pts} ${x(solid.length - 1)},${y(min)}`;
+  const dots = vals.map((v, i) => t.partial && i === last ? `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>` : `<circle class="pt ${i === hot ? 'hot' : ''}" cx="${x(i)}" cy="${y(v)}" r="${i === hot ? 5.5 : 3.5}"/>`).join('');
+  const xl = labels.map((l, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`).join('');
+  const hl = hot >= 0 ? `<text class="lbl" x="${x(hot)}" y="${y(vals[hot]) - 12}" text-anchor="middle">${esc(hotFmt(vals[hot]))}</text>` : '';
+  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t.title)}">${g}<polygon class="area" points="${area}"/><polyline class="line" points="${pts}"/>${proj}${dots}${xl}${hl}</svg>`;
 }
-function hBars(items, { fmt, max }) {
-  const W = 520, rowH = 34, L = 150, R = 70, H = items.length * rowH + 6, iw = W - L - R;
-  const m = max || Math.max(...items.map(d => Math.abs(d[1])));
-  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart">${items.map(([lab, v, cls], i) => {
+function hBars(c) {
+  const items = c.items, W = 520, rowH = 34, L0 = 150, R0 = 110, H = items.length * rowH + 6, iw = W - L0 - R0;
+  const m = Math.max(...items.map(d => Math.abs(d[1])));
+  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}">${items.map(([lab, v, cls], i) => {
     const w = Math.max(2, (iw * Math.abs(v)) / m), yy = i * rowH + 6;
-    return `<text class="lbl" x="${L - 10}" y="${yy + 15}" text-anchor="end">${esc(lab)}</text><rect class="bar ${cls || ''}" x="${L}" y="${yy}" width="${w}" height="20" rx="3"/><text x="${L + w + 6}" y="${yy + 14}">${fmt(v)}</text>`;
+    return `<text class="lbl" x="${L0 - 10}" y="${yy + 15}" text-anchor="end">${esc(lab)}</text><rect class="bar ${cls || ''}" x="${L0}" y="${yy}" width="${w}" height="20" rx="3"/><text x="${L0 + w + 6}" y="${yy + 14}">${esc(c.fmt(v))}</text>`;
   }).join('')}</svg>`;
 }
-function histogram() {
-  const counts = [420, 1880, 3150, 2710, 1730, 1040, 610, 330, 180, 118];
-  const W = 520, H = 190, L = 40, R = 10, T = 10, B = 28, iw = W - L - R, ih = H - T - B, bw = iw / counts.length, max = 3500;
-  let s = '';
-  for (let v = 0; v <= max; v += 1000) { const yy = T + ih * (1 - v / max); s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end">${v / 1000}k</text>`; }
-  counts.forEach((c, i) => { const h = ih * c / max; s += `<rect class="bar" x="${L + i * bw + 2}" y="${T + ih - h}" width="${bw - 4}" height="${h}" rx="2"/>`; });
-  ['₹0', '₹5k', '₹10k', '₹15k', '₹20k'].forEach((t, i) => { s += `<text x="${L + (iw * i) / 4}" y="${H - 8}" text-anchor="middle">${t}</text>`; });
-  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Order values">${s}</svg>`;
-}
-function dailyChart() {
-  const days = Array.from({ length: 31 }, (_, i) => (i === 17 || i === 18) ? 0 : 62 + Math.round(10 * Math.sin(i * 0.9) + (i % 7 === 5 || i % 7 === 6 ? 9 : 0)));
-  const W = 520, H = 170, L = 34, R = 8, T = 10, B = 26, iw = W - L - R, ih = H - T - B, bw = iw / 31, max = 90;
-  let s = '';
-  for (let v = 0; v <= max; v += 30) { const yy = T + ih * (1 - v / max); s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end">${v}</text>`; }
-  days.forEach((d, i) => { const h = d ? ih * d / max : 6; s += `<rect class="bar ${d ? 'soft' : 'gap'}" x="${L + i * bw + 1}" y="${T + ih - h}" width="${bw - 2}" height="${h}" rx="1"/>`; });
-  [1, 8, 15, 22, 29].forEach(d => { s += `<text x="${L + (d - 0.5) * bw}" y="${H - 8}" text-anchor="middle">${d} May</text>`; });
-  return `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Orders per day in May">${s}</svg>`;
-}
-const L5 = ['Jan', 'Feb', 'Mar', 'Apr', 'May'];
-const driverChart = () => hBars([['North · App', -4.1], ['Electronics', -1.8], ['Everything else', -0.7]], { fmt: v => `−₹${Math.abs(v)}L` }).replace(/class="bar "/g, 'class="bar neg"');
-const funnelChart = f => hBars([['Placed', f[0], 'soft'], ['Paid', f[1]], ['Shipped', f[2]], ['Delivered', f[3]]], { fmt: v => v.toLocaleString('en-IN'), max: f[0] });
+const chartPanel = c => `<div class="panel chart"><h3>${esc(c.title)}</h3><p class="sub">${esc(c.sub)}</p>${c.items ? hBars(c) : lineChart(c)}</div>`;
 
-// ================= Before / after preview (Clean) =================
+// ================= Pages =================
 function cleanPreview() {
+  if (P !== PACKS.sales) {
+    const S = P.sample; if (!S) return '';
+    const rows = state.after ? S.after : S.before;
+    return `<section class="panel stack"><div class="row" style="justify-content:space-between"><h3>Sample rows</h3>
+      <div class="seg" role="group" aria-label="Before or after"><button data-after="0" aria-pressed="${!state.after}">Before</button><button data-after="1" aria-pressed="${state.after}">After</button></div></div>
+      <div class="tablewrap"><table><thead><tr>${S.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td class="mono">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="counter">"After" uses the recommended choices across Clean and Tidy.</p></section>`;
+  }
   const s = state.sel, A = state.after;
-  const blankNA = s.blanks.has('na');
-  const fillCity = () => s.cat === 'frequent' ? 'Mumbai' : s.cat === 'unknown' ? 'Unknown' : null;
+  const fillCity = s.cat === 'frequent' ? 'Mumbai' : s.cat === 'unknown' ? 'Unknown' : null;
   const fillAge = { median: '31', mean: '33.4', similar: '29', drop: null }[s.num];
-  const rows = [
-    { id: 'ORD-104233', city: 'Pune ', age: '', val: '1,250', kind: 'base' },
-    { id: 'ORD-104233', city: 'Pune ', age: '', val: '1,250', kind: 'copy' },
-    { id: 'ORD-104251', city: 'bombay', age: '41', val: '64,900', kind: 'out' },
-    { id: 'ORD-104260', city: 'NA', age: '28', val: '2,310', kind: 'na' },
-  ];
+  const rows = [{ id: 'ORD-104233', city: 'Pune ', age: '', val: '1,250', kind: 'base' }, { id: 'ORD-104233', city: 'Pune ', age: '', val: '1,250', kind: 'copy' }, { id: 'ORD-104251', city: 'bombay', age: '41', val: '64,900', kind: 'out' }, { id: 'ORD-104260', city: 'NA', age: '28', val: '2,310', kind: 'na' }];
   const body = rows.map(r => {
-    if (!A) return `<tr><td class="mono">${r.id}</td><td class="mono">${r.city === '' ? '<span class="blank">blank</span>' : '"' + esc(r.city) + '"'}</td><td class="mono ${r.age ? '' : 'blank'}">${r.age || 'blank'}</td><td class="mono">₹${r.val}</td></tr>`;
-    let gone = '', city = r.city, age = r.age, val = '₹' + r.val, valNote = '', ageNote = '';
+    if (!A) return `<tr><td class="mono">${r.id}</td><td class="mono">"${esc(r.city)}"</td><td class="mono ${r.age ? '' : 'blank'}">${r.age || 'blank'}</td><td class="mono">₹${r.val}</td></tr>`;
+    let gone = '', city = r.city, age = r.age, val = '₹' + r.val, vn = '', an = '';
     if (r.kind === 'copy' && s.dup !== 'keep') gone = 'copy removed';
     if (s.trim === 'trim') city = city.trim();
     if (s.spell === 'merge' && /bombay|mumbai/i.test(city)) city = 'Mumbai';
-    if (r.kind === 'na' && blankNA) { const f = fillCity(); if (f) city = f; else gone = gone || 'blank city: row removed'; }
-    if (!age) { if (fillAge) { age = fillAge; ageNote = s.mark === 'on' ? '<span class="note">filled</span>' : ''; } else gone = gone || 'blank age: row removed'; }
-    if (r.kind === 'out') { if (s.out === 'flag') valNote = '<span class="note">unusual</span>'; else if (s.out === 'cap') { val = '₹18,400'; valNote = '<span class="note">capped</span>'; } else gone = gone || 'unusual: row removed'; }
-    return `<tr class="${gone ? 'gone' : ''}"><td class="mono">${r.id}${gone ? `<span class="note bad">${gone}</span>` : ''}</td><td class="mono">"${esc(city)}"</td><td class="mono">${age}${ageNote}</td><td class="mono">${val}${valNote}</td></tr>`;
+    if (r.kind === 'na' && s.blanks.has('na')) { if (fillCity) city = fillCity; else gone = gone || 'blank city: row removed'; }
+    if (!age) { if (fillAge) { age = fillAge; an = s.mark === 'on' ? '<span class="note">filled</span>' : ''; } else gone = gone || 'blank age: row removed'; }
+    if (r.kind === 'out') { if (s.out === 'flag') vn = '<span class="note">unusual</span>'; else if (s.out === 'cap') { val = '₹18,400'; vn = '<span class="note">capped</span>'; } else gone = gone || 'unusual: row removed'; }
+    return `<tr class="${gone ? 'gone' : ''}"><td class="mono">${r.id}${gone ? `<span class="note bad">${gone}</span>` : ''}</td><td class="mono">"${esc(city)}"</td><td class="mono">${age}${an}</td><td class="mono">${val}${vn}</td></tr>`;
   }).join('');
   return `<section class="panel stack"><div class="row" style="justify-content:space-between"><h3>Sample rows</h3>
     <div class="seg" role="group" aria-label="Before or after"><button data-after="0" aria-pressed="${!A}">Before</button><button data-after="1" aria-pressed="${A}">After</button></div></div>
@@ -629,172 +1062,124 @@ function cleanPreview() {
     <p class="counter">Change a choice above and the "After" rows update.</p></section>`;
 }
 
-function fmtDate(Y, M, D) {
-  const p = n => String(n).padStart(2, '0'), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'][M - 1];
-  return { iso: `${Y}-${p(M)}-${p(D)}`, dmy: `${p(D)}-${p(M)}-${Y}`, mdy: `${p(M)}/${p(D)}/${Y}`, long: `${D} ${mon} ${Y}` }[state.sel.dateOut];
+function samplesHTML() {
+  return `<section class="panel stack"><h2>No file yet? Try a sample</h2><div class="samples">
+    ${Object.entries(PACKS).map(([id, p]) => `<button class="sample" data-pack="${id}" aria-pressed="${!state.problem && state.pack === id}"><b>${esc(p.short)}</b><span>${esc(p.file)}</span></button>`).join('')}
+    ${Object.entries(PROBLEMS).map(([id, p]) => `<button class="sample problem" data-problem="${id}" aria-pressed="${state.problem === id}"><b>Problem file</b><span>${esc(p.file)}</span></button>`).join('')}</div></section>`;
 }
 
-// ================= Pages =================
 const PAGES = {
-  upload: () => `<div class="page">${head(stepNo('upload'), 'Upload your files', 'CSV or Excel, one file or several. The app reads them and tells you what it found, before changing anything.')}
+  upload: () => {
+    if (state.problem) { const E = PROBLEMS[state.problem];
+      return `<div class="page">${head(stepNo('upload'), 'Upload your files', '')}<div class="errpanel" role="alert"><h2>${esc(E.title)}</h2><p class="mono">${esc(E.file)}</p><p>${esc(E.msg)}</p><p><b>What you can do:</b> ${esc(E.can)}</p></div>${samplesHTML()}</div>`; }
+    return `<div class="page">${head(stepNo('upload'), 'Upload your files', 'CSV or Excel, one file or several. The app reads them and tells you what it found, before changing anything.')}
     <div class="drop"><label class="btn primary" for="fileInput">Choose files</label><input id="fileInput" type="file" accept=".csv,.xlsx,.xls" multiple>
       <span class="counter" id="fileNote">Up to 100 MB per file. Files are deleted after 24 hours.</span>
-      ${state.second ? '' : '<button class="btn small" id="addSecond">Add example second file</button>'}</div>
-    <div class="files"><div class="file"><b>orders_jan_may_2026.xlsx</b><span class="counter">Example file · 2 sheets · 1.8 MB · 12,483 rows</span></div>
+      ${P.allowSecond && !state.second ? '<button class="btn small" id="addSecond">Add example second file</button>' : ''}</div>
+    <div class="files"><div class="file"><b>${esc(P.file)}</b><span class="counter">Example file · ${P.size} · ${N(P.rows)} rows</span></div>
       ${state.second ? '<div class="file"><b>customers.csv</b><span class="counter">Example file · 9,214 customers · joined on customer_id</span><button class="btn link small" id="removeSecond" style="align-self:flex-start">Remove</button></div>' : ''}</div>
     <div class="work"><div class="stack">
-      <section class="panel stack"><h2>What we found</h2><div class="facts">
-        <div class="fact"><span class="num">12,480</span><span>data rows</span></div><div class="fact"><span class="num">${COLUMNS.length}</span><span>columns</span></div>
-        <div class="fact warn"><span class="num">312</span><span>exact copies</span></div><div class="fact warn"><span class="num">418</span><span>hidden blanks (NA, -)</span></div>
-        <div class="fact warn"><span class="num">87</span><span>unusual values</span></div><div class="fact warn"><span class="num">2</span><span>personal-detail columns</span></div></div>
-        <h3>Problems in the file layout</h3><ul class="issues">
-          <li><span class="tag fix">Found</span><span>Row 1 is a title, not column names</span></li>
-          <li><span class="tag drop">Found</span><span>Last row is a "Grand Total" row; 2 rows are empty</span></li>
-          <li><span class="tag flag">Found</span><span>order_date mixes 3 date styles and Excel day numbers (45781)</span></li>
-          <li><span class="tag flag">Found</span><span>Amounts written as text: "₹1,25,000", "(1,200)"</span></li>
-          <li><span class="tag keep">Found</span><span>Some cells are Excel formulas; their results are used</span></li></ul></section>
-      <section class="panel stack">${optionsHTML('upload')}</section></div>
+      <section class="panel stack"><h2>What we found</h2><div class="facts">${P.facts.map(([n, l, w]) => `<div class="fact ${w ? 'warn' : ''}"><span class="num">${n}</span><span>${esc(l)}</span></div>`).join('')}</div>
+        <h3>Problems in the file</h3><ul class="issues">${P.issues.map(([t, s]) => `<li><span class="tag t-${t}">Found</span><span>${esc(s)}</span></li>`).join('')}</ul></section>
+      ${groupsOf('upload').length ? `<section class="panel stack">${optionsHTML('upload')}</section>` : ''}</div>
       ${logHTML('upload', 'Reading the files')}</div>
-    ${navHTML(null, 'usecase', 'Continue', false)}</div>`,
-
-  usecase: () => stepPage('usecase', 'What is this data about?', 'This sets sensible starting choices and suggests good questions. You can change everything later.', 'upload', 'columns'),
-
-  columns: () => stepPage('columns', 'Check what each column is', 'The app guessed what each column holds. A wrong guess gives a wrong analysis, so please check. Change any row you disagree with.', 'usecase', 'goal',
+    ${samplesHTML()}
+    ${navHTML(null, 'usecase', 'Continue', false)}</div>`;
+  },
+  usecase: () => {
+    const c = state.sel.case, mismatch = c !== 'auto' && c !== state.pack;
+    return stepPage('usecase', 'What is this data about?', 'This sets sensible starting choices and suggests good questions. You can change everything later.', 'upload', 'columns',
+      mismatch ? `<div class="warnpanel" role="alert"><b>This file doesn’t look like ${esc(PACKS[c].name.toLowerCase())} data.</b><span>It looks like ${esc(P.name.toLowerCase())}: it has ${esc(P.detect)}. ${esc(PACKS[c].short)} analysis expects ${esc(PACKS[c].detect)}. The app will keep using the ${esc(P.short)} choices unless you upload a matching file.</span></div>` : '');
+  },
+  columns: () => stepPage('columns', 'Check what each column is', 'The app guessed what each column holds. A wrong guess gives a wrong analysis, so please check.', 'usecase', 'goal',
     `<section class="panel stack"><div class="tablewrap"><table><thead><tr><th>Column</th><th>What it is</th><th>Blank</th><th>Example</th></tr></thead><tbody>
-    ${COLUMNS.map(c => `<tr><td class="mono">${esc(c[0])}</td><td><select data-role="${esc(c[0])}" aria-label="What ${esc(c[0])} is">${ROLES.map(r => `<option ${state.roles[c[0]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>${state.roles[c[0]] !== c[1] ? ' <span class="pill warn">changed</span>' : ''}</td><td class="mono">${c[2]}</td><td class="mono">${esc(c[3])}</td></tr>`).join('')}
-    </tbody></table></div><p class="counter">"Label" = names a row but is not counted (like order_id). "Number to measure" = the number your question is about. "Ignore" = left out.</p></section>`),
-
-  goal: () => {
-    const ex = GOAL_EX[state.sel.case] || GOAL_EX.auto;
-    return `<div class="page">${head(stepNo('goal'), 'What do you want to find out?', 'Write it the way you would ask a colleague. Or skip this and pick from lists.')}
+    ${P.cols.map(c => `<tr><td class="mono">${esc(c[0])}</td><td><select data-role="${esc(c[0])}" aria-label="What ${esc(c[0])} is">${['Label', 'Date', 'Number', 'Number to measure', 'Category', 'Text', 'Personal', 'Sensitive', 'Ignore'].map(r => `<option ${state.roles[c[0]] === r ? 'selected' : ''}>${r}</option>`).join('')}</select>${state.roles[c[0]] !== c[1] ? ' <span class="pill warn">changed</span>' : ''}</td><td class="mono">${esc(c[2])}</td><td class="mono">${esc(c[3])}</td></tr>`).join('')}
+    </tbody></table></div><p class="counter">"Label" names a row but is not counted. "Number to measure" is what your question is about. "Sensitive" is only used for fairness checks.</p></section>
+    ${roleWarnings().map(w => `<div class="warnpanel">${esc(w)}</div>`).join('')}`),
+  goal: () => `<div class="page">${head(stepNo('goal'), 'What do you want to find out?', 'Write it the way you would ask a colleague. Or skip this and pick from lists.')}
     <section class="panel goalbox"><label for="goalText"><b>Your question</b></label>
       <textarea id="goalText">${esc(state.goalText)}</textarea>
-      <div class="examples">Try: ${ex.map(e => `<button data-ex="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+      <div class="examples">Try: ${P.goals.map(e => `<button data-ex="${esc(e)}">${esc(e)}</button>`).join('')}</div>
       <div><button class="btn primary" id="understand">Understand my question</button></div></section>
-    ${state.goalShown ? `<section class="understood"><h2>Did you mean this?</h2><dl>
-      <dt>Look at</dt><dd>Revenue: total of order_value, paid orders only</dd><dt>Compare</dt><dd>May 2026 with April 2026</dd>
-      <dt>Break down by</dt><dd>region, channel, category</dd><dt>Work out</dt><dd>What happened · Why · Where orders drop off · Unusual days · What to do</dd></dl>
+    ${state.goalShown ? `<section class="understood"><h2>Did you mean this?</h2><dl>${P.understood.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
       <p class="counter">Not quite right? Change it below. These lists always work, even without the AI.</p>
-      <div class="lists">
-        <label for="lTarget">Number that matters<select id="lTarget"><option>order_value (revenue)</option><option>quantity</option><option>number of orders</option><option>delivery_days</option></select></label>
-        <label for="lAgg">How to measure it<select id="lAgg"><option>Total</option><option>Average</option><option>Count</option><option>Rate (share of orders paid)</option></select></label>
-        <label for="lKind">Kind of question<select id="lKind"><option>Why did it change?</option><option>Just describe</option><option>Where do people drop off?</option><option>Compare two groups</option><option>Do customers come back?</option></select></label>
-        <label for="lPeriod">Time period<select id="lPeriod"><option>Jan–May 2026 (all)</option><option>FY 2026-27 so far</option><option>Last 3 months</option></select></label>
-      </div></section>
+      <div class="lists"><label for="lTarget">Number that matters<select id="lTarget">${P.lists.target.map(o => `<option>${esc(o)}</option>`).join('')}</select></label>
+        <label for="lAgg">How to measure it<select id="lAgg">${P.lists.measure.map(o => `<option>${esc(o)}</option>`).join('')}</select></label></div></section>
+      ${groupsOf('goal').length ? `<section class="panel stack"><h2>Definitions for your question</h2>${optionsHTML('goal')}</section>` : ''}
     <section class="stack"><h2>How do you want to go through it?</h2><div class="modes">
-      <button class="mode" data-mode="quick" aria-pressed="${state.mode === 'quick'}"><b>Quick</b><span>Run every step with the recommended choices and go straight to the dashboard. You can still change any step later.</span></button>
-      <button class="mode" data-mode="guided" aria-pressed="${state.mode === 'guided'}"><b>Step by step</b><span>Stop after each step so you can check what was done and change the choices.</span><span class="rec">Recommended for a new file</span></button></div></section>` : ''}
-    ${navHTML('columns', state.goalShown ? (state.mode === 'quick' ? 'run' : 'clean') : null, state.mode === 'quick' ? 'Run everything' : 'Start step by step', false)}</div>`;
-  },
-
+      <button class="mode" data-mode="quick" aria-pressed="${state.mode === 'quick'}"><b>Quick</b><span>Run every step with the recommended choices and go straight to the dashboard.</span></button>
+      <button class="mode" data-mode="guided" aria-pressed="${state.mode === 'guided'}"><b>Step by step</b><span>Stop after each step to check and change the choices.</span><span class="rec">Recommended for a new file</span></button></div></section>` : ''}
+    ${navHTML('columns', state.goalShown ? (state.mode === 'quick' ? 'run' : 'clean') : null, state.mode === 'quick' ? 'Run everything' : 'Start step by step', false)}</div>`,
   clean: () => stepPage('clean', 'Clean the data', 'Copies, blanks, spellings and odd values. Every choice has a recommended answer already picked.', 'goal', 'rules', '', cleanPreview()),
-
-  rules: () => stepPage('rules', 'Business checks', 'Rules your data should follow. The app suggested these from the columns; add your own for your business.', 'clean', 'shape', '',
+  rules: () => stepPage('rules', 'Business checks', 'Rules your data should follow. The app suggested these; add your own.', 'clean', 'shape', '',
     `<section class="panel stack"><h3>Add your own check</h3><div class="builder">
-      <select id="ruleCol" aria-label="Column"><option>quantity</option><option>order_value</option><option>age</option><option>delivery_days</option></select>
+      <select id="ruleCol" aria-label="Column">${P.ruleCols.map(c => `<option>${esc(c)}</option>`).join('')}</select>
       <select id="ruleOp" aria-label="Rule"><option>must be at most</option><option>must be at least</option><option>must not be blank</option></select>
-      <input id="ruleVal" type="text" value="50" aria-label="Value"><button class="btn small primary" id="addRule">Add check</button></div>
-      <p class="counter">Example: "quantity must be at most 50". The app counts how many rows break it and asks what to do.</p></section>`),
-
-  shape: () => stepPage('shape', 'Tidy and format', 'Dates, numbers, names, rows to leave out, and new columns.', 'rules', 'explore', '',
-    `<section class="panel"><h3>Preview</h3><div class="tablewrap"><table><thead><tr><th>${state.sel.names === 'clean' ? 'order_date' : 'Order Date'}</th><th>${state.sel.names === 'clean' ? 'order_value' : 'Order Value'}</th><th>quantity</th>${state.sel.calc === 'unit' ? '<th>unit_price</th>' : state.sel.calc === 'days' ? '<th>delivery_days</th>' : ''}</tr></thead><tbody>
-    ${[[2026, 5, 4, 1250, 2, 5], [2026, 4, 28, 125000, 1, 3], [2026, 5, 11, -1200, 1, 4]].map(([Y, M, D, v, q, dd]) => `<tr><td class="mono">${fmtDate(Y, M, D)}</td><td class="mono">${state.sel.numtext === 'fix' ? v : '"' + (v < 0 ? '(' + Math.abs(v).toLocaleString('en-IN') + ')' : '₹' + v.toLocaleString('en-IN')) + '"'}</td><td class="mono">${q}</td>${state.sel.calc === 'unit' ? `<td class="mono">${state.sel.numtext === 'fix' ? (v / q).toFixed(0) : '—'}</td>` : state.sel.calc === 'days' ? `<td class="mono">${dd}</td>` : ''}</tr>`).join('')}
-    </tbody></table></div></section>`),
-
+      <input id="ruleVal" type="text" value="50" aria-label="Value"><button class="btn small primary" id="addRule">Add check</button></div></section>`),
+  shape: () => stepPage('shape', 'Tidy and format', 'Dates, numbers, time rules, rows to leave out, and new columns.', 'rules', 'explore'),
   explore: () => stepPage('explore', 'Explore', 'A first look: what is normal, what stands out, what moves together.', 'shape', 'features',
-    `<section class="panel score"><div class="stack" style="gap:4px"><span class="counter">Data quality before</span><span class="big">64</span><div class="meter before"><i style="width:64%"></i></div></div>
+    `<section class="panel score"><div class="stack" style="gap:4px"><span class="counter">Data quality before</span><span class="big">${qBefore()}</span><div class="meter before"><i style="width:${qBefore()}%"></i></div></div>
       <div class="stack" style="gap:4px"><span class="counter">After your choices</span><span class="big">${qualityScore()}</span><div class="meter"><i style="width:${qualityScore()}%"></i></div></div>
-      <p class="counter" style="max-width:46ch">Out of 100. Counts blanks, copies, broken rules, mixed formats and odd values. The real app shows each part of the score.</p></section>`,
-    `<section class="charts"><div class="panel chart"><h3>Revenue by month</h3><p class="sub">₹ lakh · Jan to May 2026</p>${lineChart(L5, DASH.All.rev, { min: 35, max: 50, step: 5, hot: 4 })}</div>
-     <div class="panel chart"><h3>Order values</h3><p class="sub">Number of orders by order value</p>${histogram()}</div></section>
-     <section class="panel"><h3>Things that stand out</h3><ul class="findings"><li>May is the first month revenue went down this year.</li><li>App orders grew from 48% to 61% of all orders.</li><li>Order value and quantity move together strongly.</li><li>Most orders are between ₹1,000 and ₹6,000.</li><li>No orders at all on 18 and 19 May.</li></ul></section>`),
-
+      <div class="stack" style="gap:4px"><span class="counter">Rows after cleaning</span><span class="big">${N(rowsAfter())}</span><span class="counter">of ${N(P.rows)}</span></div></section>`,
+    `<section class="charts">${chartPanel(P.dash.trend('All'))}</section><section class="panel"><h3>Things that stand out</h3><ul class="findings">${P.explore.map(e => `<li>${esc(e)}</li>`).join('')}</ul></section>`),
   features: () => stepPage('features', 'Prepare columns', 'Add helpful columns and pick the ones that matter for your question.', 'explore', 'analyse'),
-
-  analyse: () => { const k = state.sel.kinds; return stepPage('analyse', 'Analyse', 'Work out what happened, why, where orders drop off, and what to do. Things your data cannot answer are shown as "not possible" with the reason.', 'features', 'run', '',
-    `<section class="charts">${k.has('cause') ? `<div class="panel chart"><h3>Likely causes of the ₹6.6L drop</h3><p class="sub">Share of the May fall, by group</p>${driverChart()}</div>` : ''}
-     ${k.has('funnel') ? `<div class="panel chart"><h3>Where May orders drop off</h3><p class="sub">Orders reaching each step</p>${funnelChart(DASH.All.funnel)}</div>` : ''}
-     ${k.has('unusual') ? `<div class="panel chart"><h3>Orders per day, May</h3><p class="sub">Orange: days with no orders</p>${dailyChart()}</div>` : ''}</section>
-     <section class="panel"><h3>Not possible with this data</h3><ul class="findings"><li>Same month last year: the file starts in January 2026. Add 2025 data to unlock it.</li><li>Profit: there is no cost column. Add costs to unlock profit analysis.</li></ul></section>`, 'Run analysis'); },
-
+  analyse: () => stepPage('analyse', 'Analyse', 'Pick what to work out. Choices for each kind of analysis appear only when you pick it.', 'features', 'run', '',
+    `<section class="charts">${P.dash.charts('All').filter(c => kinds().has(c.need)).map(chartPanel).join('')}</section>
+     <section class="panel"><h3>Not possible with this data</h3><ul class="findings">${Object.entries(P.na).map(([k, v]) => `<li><b>${esc(ANALYSES.find(a => a[0] === k)[1])}:</b> ${esc(v)}</li>`).join('')}</ul></section>`, 'Run analysis'),
   run: () => `<div class="page">${head('Working', 'Running your analysis', 'Big files can take a minute. You can leave this page open and come back.')}
-    <section class="panel progress"><div class="bar-track"><i id="pbar"></i></div><p id="pstep" class="counter">Starting…</p>
-      <div><button class="btn" id="cancelRun">Cancel</button></div></section></div>`,
-
+    <section class="panel progress"><div class="bar-track"><i id="pbar"></i></div><p id="pstep" class="counter">Starting…</p><div><button class="btn" id="cancelRun">Cancel</button></div></section></div>`,
   dashboard: () => dashboard(),
 };
 
+function qBefore() { return { sales: 64, marketing: 58, churn: 71, hr: 61, finance: 66, survey: 55, ops: 60 }[state.pack]; }
 function qualityScore() {
-  const s = state.sel; let q = 64;
-  if (s.dup !== 'keep') q += 6; if (s.blanks.has('na')) q += 4; if (s.blanks.has('dash')) q += 2; if (s.num !== 'drop') q += 4; else q += 2;
-  if (s.cat) q += 2; if (s.spell === 'merge') q += 4; if (s.trim === 'trim') q += 2; if (s.empty === 'drop') q += 3;
-  if (s.r1 !== 'ignore') q += 2; if (s.r2 !== 'ignore') q += 1; if (s.r3 !== 'ignore') q += 1; if (s.numtext === 'fix') q += 2; if (s.blanks.has('zero')) q -= 6;
+  let q = qBefore(); const s = state.sel;
+  if (s.dup && s.dup !== 'keep') q += 6; if (s.blanks) q += 2 * [...s.blanks].length; if (s.spell === 'merge') q += 4; if (s.trim === 'trim') q += 2;
+  if (s.numtext === 'fix') q += 3; if (s.bots === 'remove') q += 8; if (s.tz === 'ist' || s.tzmix === 'ist') q += 4; if (s.salunit === 'x12') q += 6; if (s.rscale === 'to5') q += 3;
+  if (s.fx === 'avg') q += 5; if (s.likert === 'num') q += 5; if (s.reverse === 'flip') q += 4; if (s.exclude && !s.exclude.has('none')) q += 4;
+  P.rules.forEach(r => { if (s[r.key] !== 'ignore') q += 1; });
+  if (s.blanks && s.blanks.has('zero') && !P.V.blanks.find(b => b.v === 'zero' && b.rec)) q -= 6;
   return Math.min(q, 98);
 }
 
 function dashboard() {
-  const k = state.sel.kinds, d = DASH[state.region], R = state.region;
-  const rev = d.rev, chg = (rev[4] - rev[3]) / rev[3] * 100, avgA = rev[3] * 1e5 / d.ord[0], avgM = rev[4] * 1e5 / d.ord[1];
-  const delta = (v, unit = '%', pts = false) => `<span class="delta ${v < -0.05 ? 'down' : v > 0.05 ? 'up' : 'flat'}">${v < -0.05 ? '▼' : v > 0.05 ? '▲' : '●'} ${Math.abs(v).toFixed(pts ? 0 : 1)}${pts ? ' points' : unit} vs April</span>`;
-  const extra = Math.max(0, (653 * state.whatif / 100 - 470) * 2170 / 1e5);
-  const F = [
-    { id: 'f1', conf: 'high', why: 'Every paid order counted', t: `Revenue fell from <b>₹48.2L to ₹41.6L</b> in May, after growing every month since January.` },
-    k.has('cause') && { id: 'f2', conf: 'med', likely: 1, why: 'Pattern in the data, not proof', t: `<b>62% of the drop</b> (₹4.1L) came from app orders in the North region.` },
-    k.has('cause') && { id: 'f3', conf: 'med', likely: 1, why: 'Pattern in the data, not proof', t: `Electronics explains another ₹1.8L: fewer orders, not lower prices.` },
-    k.has('funnel') && { id: 'f4', conf: 'high', why: '653 North orders checked', t: `In North, only <b>72% of orders got paid</b> in May, down from 93%. Other regions stayed at 91–92%.` },
-    k.has('unusual') && { id: 'f5', conf: 'low', why: 'May be missing data, not real', t: `No orders at all on 18 and 19 May. This looks like missing data. Check before sharing.` },
-    k.has('compare') && { id: 'f6', conf: 'high', why: 'Test says unlikely to be chance', t: `App and Website orders really differ in May: app orders were paid less often.` },
-    k.has('cohort') && { id: 'f7', conf: 'med', why: 'Only 5 months of data', t: `31% of January's new customers bought again by May.` },
-    k.has('pareto') && { id: 'f8', conf: 'high', why: 'Every paid order counted', t: `The top 20% of cities bring 74% of revenue.` },
-  ].filter(Boolean);
+  const D = P.dash, k = kinds(), R = state.region;
+  const kp = D.kpis(R), tr = D.trend(R), charts = D.charts(R).filter(c => k.has(c.need));
+  const F = D.findings.filter(f => k.has(f.need) && (!f.when || f.when())).map((f, i) => ({ ...f, id: 'f' + i }));
   const shown = F.filter(f => !state.hidden.has(f.id)), hiddenN = F.length - shown.length;
-  const allLogs = ['upload', 'usecase', 'columns', 'clean', 'rules', 'shape', 'features'].flatMap(logFor);
-  const changed = STEPS.reduce((n, s) => n + changedCount(s.id), 0);
-  return `<div class="page">${head('Results', 'Why revenue dropped in May', `From orders_jan_may_2026.xlsx${state.second ? ' + customers.csv' : ''} · 12,145 rows after cleaning · May 2026 compared with April 2026`)}
-    ${state.quickRan ? `<div class="banner">Ran every step with the recommended choices. <button class="btn link" data-go="clean">Check or change the steps</button></div>` : ''}
-    <div class="filters"><label for="fRegion">Region <select id="fRegion">${Object.keys(DASH).map(r => `<option ${r === R ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <label for="fChan">Channel <select id="fChan"><option>All</option><option>App</option><option>Website</option></select></label>
-      <span class="counter">${R === 'All' ? 'Showing all regions' : `Showing ${R} only`}</span></div>
-    <section class="kpis">
-      <div class="kpi"><span class="k">Revenue, May</span><span class="v">₹${rev[4]}L</span>${delta(chg)}</div>
-      <div class="kpi"><span class="k">Paid orders, May</span><span class="v">${d.ord[1].toLocaleString('en-IN')}</span>${delta((d.ord[1] - d.ord[0]) / d.ord[0] * 100)}</div>
-      <div class="kpi"><span class="k">Average order</span><span class="v">₹${Math.round(avgM).toLocaleString('en-IN')}</span>${delta((avgM - avgA) / avgA * 100)}</div>
-      <div class="kpi"><span class="k">Orders that got paid</span><span class="v">${d.paid[1]}%</span>${delta(d.paid[1] - d.paid[0], '', true)}</div>
-      <div class="kpi"><span class="k">Data quality</span><span class="v">${qualityScore()}</span><span class="delta up">▲ from 64 before cleaning</span></div></section>
-    <section class="two"><div class="panel chart"><h3>Revenue by month${R === 'All' ? '' : ', ' + R}</h3><p class="sub">₹ lakh · Jan to May 2026</p>${lineChart(L5, rev, R === 'All' ? { min: 35, max: 50, step: 5, hot: 4 } : { min: 6, max: 16, step: 2, hot: 4 })}</div>
-      <div class="panel stack"><h2>Key findings</h2><ol class="insights">
-        ${shown.map((f, i) => `<li><span class="n">${i + 1}</span><div class="body"><span>${f.t}</span><span class="meta"><span class="conf ${f.conf}">${{ high: 'High', med: 'Medium', low: 'Low' }[f.conf]} confidence</span>${f.likely ? '<span>Likely cause</span>' : ''}<span>${f.why}</span><button class="hide" data-hide="${f.id}">Hide</button></span></div></li>`).join('')}
+  const groups = ['upload', 'usecase', 'columns', 'goal', 'clean', 'rules', 'shape', 'features', 'analyse'].map(id => [id, logFor(id)]).filter(([, l]) => l.length);
+  const changed = STEPS.reduce((n, s) => n + changedCount(s.id), 0), rows = rowsAfter();
+  const filtered = D.filter && R !== 'All';
+  return `<div class="page">${head('Results · ' + P.short, D.title, `${esc(D.sub)} · ${N(rows)} rows after cleaning (from ${N(P.rows)})`)}
+    ${state.stale.size ? `<div class="warnpanel" role="alert"><b>You changed earlier steps. These results are out of date.</b><div><button class="btn small primary" data-go="run">Re-run analysis</button></div></div>` : ''}
+    ${state.quickRan ? '<div class="banner">Ran every step with the recommended choices. <button class="btn link" data-go="clean">Check or change the steps</button></div>' : ''}
+    ${D.filter ? `<div class="filters"><label for="fRegion">${D.filter.name} <select id="fRegion">${D.filter.values.map(r => `<option ${r === R ? 'selected' : ''}>${r}</option>`).join('')}</select></label><span class="counter">${filtered ? `Numbers and charts show ${R} only. Findings and causes are for the whole data.` : 'Showing everything'}</span></div>` : ''}
+    <section class="kpis">${kp.map((x, i) => `<div class="kpi"><span class="k">${esc(x.k)}</span><span class="v ${x.small ? 'small' : ''}">${esc(x.v)}</span><span class="delta ${x.d[1]}">${esc(x.d[0])}</span><button class="how" data-drill="${i}">How calculated · See rows</button></div>`).join('')}
+      <div class="kpi"><span class="k">Data quality</span><span class="v">${qualityScore()}</span><span class="delta up">▲ from ${qBefore()} before cleaning</span></div></section>
+    ${state.drill !== null && kp[state.drill] ? `<section class="drill"><div class="row" style="justify-content:space-between"><h3>${esc(kp[state.drill].k)}</h3><button class="btn small" id="closeDrill">Close</button></div>
+      <p><b>How it is calculated:</b> ${esc(kp[state.drill].def)}</p><div class="tablewrap"><table><thead><tr>${D.drill.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${D.drill.rows.map(r => `<tr>${r.map(v => `<td class="mono">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="counter">Prototype: 3 example rows. The real app lists every row behind the number, with filters, and lets you download them.</p></section>` : ''}
+    <section class="two">${chartPanel(tr)}
+      <div class="panel stack"><h2>Key findings ${filtered ? '<span class="scope">(whole data)</span>' : ''}</h2><ol class="insights">
+        ${shown.map((f, i) => `<li><span class="n">${i + 1}</span><div class="body"><span>${f.t}</span><span class="meta"><span class="conf ${f.conf}">${{ high: 'High', med: 'Medium', low: 'Low' }[f.conf]} confidence</span>${f.likely ? '<span>Likely cause</span>' : ''}<span>${esc(f.why)}</span><button class="hide" data-hide="${f.id}">Hide</button></span></div></li>`).join('')}
       </ol>${hiddenN ? `<p class="counter">${hiddenN} hidden from the report. <button class="btn link" id="unhide">Show all</button></p>` : ''}</div></section>
-    ${k.has('cause') || k.has('funnel') ? `<section class="charts">${k.has('cause') ? `<div class="panel chart"><h3>Likely causes of the ₹6.6L drop</h3><p class="sub">Share of the May fall, by group (all regions)</p>${driverChart()}</div>` : ''}
-      ${k.has('funnel') ? `<div class="panel chart"><h3>Where May orders drop off${R === 'All' ? '' : ', ' + R}</h3><p class="sub">Orders reaching each step</p>${funnelChart(d.funnel)}</div>` : ''}</section>` : ''}
+    ${charts.length ? `<section class="charts">${charts.map(chartPanel).join('')}</section>` : ''}
     <section class="two">
-      ${k.has('advise') ? `<div class="panel stack"><h2>What to do next</h2>
-        <div class="todo"><b>Check the app payment step for North region customers.</b><span class="counter">Evidence: paid share fell from 93% to 72% in North only. Getting back to 93% would bring about ₹3.0L a month (estimate).</span></div>
-        <div class="todo"><b>Look at Electronics stock and pricing for May.</b><span class="counter">Evidence: 18% fewer Electronics orders while the price per item stayed the same.</span></div></div>` : '<div></div>'}
-      ${k.has('whatif') ? `<div class="panel whatif"><h2>What if…</h2><label for="wi">North orders that get paid: <b class="num">${state.whatif}%</b> (now 72%)</label>
-        <input id="wi" type="range" min="72" max="98" value="${state.whatif}"><span class="out">+₹${extra.toFixed(1)}L a month</span>
-        <span class="counter">Estimate: same number of North orders placed, same average order (₹2,170).</span></div>` : ''}</section>
-    <section class="panel stack"><h2>Before you share this</h2>
-      <div class="caveat">18 and 19 May have no orders. If that is missing data, May's drop is smaller than shown (about ₹2.7L of the ₹6.6L).</div>
-      <div class="caveat">"Likely causes" are patterns, not proof. Check the North payment issue with the app team before acting.</div>
-      ${state.sel.dup === 'keep' ? '<div class="caveat">You kept 312 copied rows, so revenue may be counted twice for some orders.</div>' : '<div class="caveat">312 copied rows were removed. If some were real repeat orders, revenue is understated by up to ₹0.6L.</div>'}</section>
-    <section class="panel qa"><h2>Ask about these results</h2><div class="row"><input id="qaIn" type="text" placeholder="e.g. Was the North drop only on the app?" style="flex:1;min-width:200px"><button class="btn primary small" id="qaGo">Ask</button></div>
-      ${state.qa ? `<div class="ans"><b>${esc(state.qa)}</b><br>Prototype answer: in the real app, the AI answers using only the numbers worked out here, and shows the chart it used. Example: "Mostly. 93% of the North drop was app orders; website orders in North fell only ₹0.3L."</div>` : ''}</section>
+      ${k.has('advise') ? `<div class="panel stack"><h2>What to do next</h2>${D.todos.map(t => `<div class="todo"><b>${esc(t.t)}</b><span class="counter">Evidence: ${esc(t.ev)}</span></div>`).join('')}</div>` : '<div></div>'}
+      ${k.has('whatif') ? `<div class="panel whatif"><h2>What if…</h2><label for="wi">${esc(D.whatif.label)}: <b class="num">${state.whatif}${D.whatif.unit}</b> (now ${D.whatif.now}${D.whatif.unit})</label>
+        <input id="wi" type="range" min="${D.whatif.min}" max="${D.whatif.max}" value="${state.whatif}"><span class="out">${esc(D.whatif.calc(state.whatif))}</span><span class="counter">${esc(D.whatif.note)}</span></div>` : ''}</section>
+    <section class="panel stack"><h2>Before you share this</h2>${D.caveats.map((c, i) => `<div class="caveat"><span>${esc(c.t)}</span>${c.act ? (state.caveatDone.has(i) ? '<span class="pill">Applied</span>' : `<button class="btn small" data-caveat="${i}">${esc(c.act)}</button>`) : ''}</div>`).join('')}</section>
+    <section class="panel qa"><h2>Ask about these results</h2><div class="row"><input id="qaIn" type="text" placeholder="e.g. ${esc(D.qa[0])}" style="flex:1;min-width:200px"><button class="btn primary small" id="qaGo">Ask</button></div>
+      ${state.qa ? `<div class="ans"><b>${esc(state.qa)}</b><br>${esc(D.qa[1])}<br><span class="counter">Every number in this answer was checked against the results. Uses your own Claude, or is answered from lists if AI is off.</span></div>` : ''}</section>
     <section class="two"><div class="panel stack"><h2>Download</h2><div class="downloads">
-      <button class="dl" data-dl="cleaned data"><b>Cleaned data</b><span>Excel or CSV · 12,145 rows</span></button>
-      <button class="dl" data-dl="report"><b>Report</b><span>PDF · findings and charts</span></button>
-      <button class="dl" data-dl="slides"><b>Slides</b><span>PowerPoint · 9 slides</span></button>
-      <button class="dl" data-dl="change log"><b>What was done</b><span>Every change, step by step</span></button>
-      <button class="dl" data-dl="data quality report"><b>Data quality report</b><span>Every problem found and fixed</span></button>
-      <button class="dl" data-dl="Python notebook"><b>Python notebook</b><span>The code for every step</span></button>
-      <button class="dl" data-dl="settings file"><b>Settings file</b><span>Repeat this on next month's file</span></button></div></div>
-      <div class="panel log"><h2>What was done to your data</h2><p class="counter">${changed ? `${changed} choice${changed > 1 ? 's' : ''} changed from recommended` : 'All recommended choices'}</p>
-      <ul>${allLogs.map(([t, s]) => `<li><span class="tag ${t}">${TAGS[t]}</span><span>${esc(s)}</span></li>`).join('')}</ul></div></section>
+      ${[['Cleaned data', `Excel or CSV · ${N(rows)} rows`], ['Report', 'PDF · findings and charts'], ['Slides', 'PowerPoint'], ['What was done', 'Every change, step by step'], ['Data quality report', 'Every problem found and fixed'], ['Python notebook', 'The code for every step'], ['Settings file', 'Repeat this on next month’s file'], ...D.downloads].map(([a, b]) => `<button class="dl" data-dl="${esc(a)}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`).join('')}</div></div>
+      <div class="panel log"><h2>What was done to your data</h2><p class="counter">${changed ? `${changed} choice${changed > 1 ? 's' : ''} changed from recommended` : 'All recommended choices'} · ${N(P.rows - rows)} rows removed or left out</p>
+      ${groups.map(([id, l]) => `<details class="grp"><summary>${esc(STEPS.find(s => s.id === id).title)} <span class="counter">${l.length} change${l.length > 1 ? 's' : ''}</span></summary><ul>${l.map(logLi).join('')}</ul></details>`).join('')}</div></section>
     ${navHTML('analyse', null)}</div>`;
 }
 
 // ================= Behaviour =================
-let runTimer;
+let runTimer, toastTimer;
 function render() {
   renderTop(); renderRail();
   $('#main').innerHTML = PAGES[state.step]();
@@ -802,19 +1187,19 @@ function render() {
   if (state.step === 'run') startRun();
 }
 function go(id) {
+  if (state.problem && id !== 'upload') { toast('Fix the file problem first, or pick a sample.'); return; }
   if (id === 'run' && state.step === 'goal') { state.quickRan = true; STEPS.forEach(s => state.visited.add(s.id)); }
-  state.step = id; if (STEPS.some(s => s.id === id)) state.visited.add(id); render(); window.scrollTo({ top: 0 });
+  state.step = id; if (STEPS.some(s => s.id === id)) { state.visited.add(id); state.stale.delete(id); } render(); window.scrollTo({ top: 0 });
 }
 function startRun() {
-  const msgs = ['Cleaning 12,483 rows…', 'Running business checks…', 'Tidying dates and numbers…', 'Exploring 13 columns…', 'Finding likely causes…', 'Checking drop-off steps…', 'Writing findings…'];
+  const msgs = ['Cleaning ' + N(P.rows) + ' rows…', 'Running business checks…', 'Tidying dates and numbers…', 'Exploring columns…', 'Working out the analyses you picked…', 'Checking every number in the written findings…', 'Building the dashboard…'];
   let i = 0; clearInterval(runTimer);
   runTimer = setInterval(() => {
     i++; const bar = $('#pbar'), p = $('#pstep'); if (!bar) return clearInterval(runTimer);
     bar.style.width = Math.min(100, i * 100 / msgs.length) + '%'; p.textContent = msgs[Math.min(i, msgs.length) - 1];
-    if (i >= msgs.length) { clearInterval(runTimer); setTimeout(() => { state.visited.add('analyse'); go('dashboard'); }, 350); }
-  }, 380);
+    if (i >= msgs.length) { clearInterval(runTimer); setTimeout(() => { state.stale.clear(); state.visited.add('analyse'); go('dashboard'); }, 300); }
+  }, 260);
 }
-let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2800); }
 function setLevel(l) { if (state.sel.level !== l) { snapshot(); state.sel.level = l; } render(); }
 
@@ -822,58 +1207,60 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.go) return go(b.dataset.go);
   if (b.dataset.level) return setLevel(b.dataset.level);
+  if (b.dataset.pack) { resetState(b.dataset.pack); toast(`Loaded the ${P.short} sample`); return render(); }
+  if (b.dataset.problem) { resetState(state.pack || 'sales'); state.problem = b.dataset.problem; return render(); }
   if (b.dataset.key) {
     snapshot();
-    const g = Object.values(OPTIONS).flat().find(g => g.key === b.dataset.key);
+    const g = allGroups().find(g => g.key === b.dataset.key);
     if (g.multi) {
       const s = state.sel[g.key], v = b.dataset.v;
       if (g.key === 'exclude' && v === 'none') { s.clear(); s.add('none'); }
       else { s.has(v) ? s.delete(v) : s.add(v); if (g.key === 'exclude') { s.delete('none'); if (!s.size) s.add('none'); } }
-      if (!s.size) s.add(g.choices[0].v);
+      if (!s.size) s.add(g.choices.find(c => !c.disabled).v);
     } else state.sel[g.key] = b.dataset.v;
-    return render();
+    if (g.key === 'level') return render();
+    markStale(state.step); return render();
   }
   if (b.hasAttribute('data-reset')) {
     snapshot(); for (const g of OPTIONS[state.step] || []) if (g.key !== 'level') state.sel[g.key] = recOf(g);
-    if (state.step === 'columns') COLUMNS.forEach(c => { state.roles[c[0]] = c[1]; });
-    toast('This step is back to the recommended choices'); return render();
+    if (state.step === 'columns') P.cols.forEach(c => { state.roles[c[0]] = c[1]; });
+    markStale(state.step); toast('This step is back to the recommended choices'); return render();
   }
   if (b.dataset.after !== undefined) { state.after = b.dataset.after === '1'; return render(); }
   if (b.dataset.hide) { state.hidden.add(b.dataset.hide); toast('Hidden from the report and downloads'); return render(); }
+  if (b.dataset.drill !== undefined) { state.drill = +b.dataset.drill; return render(); }
+  if (b.dataset.caveat !== undefined) { state.caveatDone.add(+b.dataset.caveat); toast(`Prototype: the real app re-runs the analysis: "${P.dash.caveats[+b.dataset.caveat].act}"`); return render(); }
   if (b.dataset.ex) { state.goalText = b.dataset.ex; $('#goalText').value = b.dataset.ex; return; }
   if (b.dataset.mode) { state.mode = b.dataset.mode; return render(); }
-  if (b.dataset.dl) return toast(`Prototype: in the real app this downloads the ${b.dataset.dl}.`);
+  if (b.dataset.dl) return toast(`Prototype: in the real app this downloads: ${b.dataset.dl}.`);
   switch (b.id) {
     case 'understand': state.goalShown = true; return render();
     case 'undoBtn': return undo();
     case 'saveBtn': return toast('Saved. In the real app you get a link to continue later (kept for 24 hours).');
-    case 'addSecond': snapshot(); state.second = true; return render();
-    case 'removeSecond': snapshot(); state.second = false; return render();
+    case 'addSecond': snapshot(); state.second = true; markStale('upload'); return render();
+    case 'removeSecond': snapshot(); state.second = false; markStale('upload'); return render();
     case 'unhide': state.hidden.clear(); return render();
+    case 'closeDrill': state.drill = null; return render();
     case 'cancelRun': clearInterval(runTimer); toast('Stopped. Nothing was lost.'); return go('analyse');
-    case 'qaGo': { const v = $('#qaIn').value.trim(); state.qa = v || 'Was the North drop only on the app?'; return render(); }
+    case 'qaGo': { const v = $('#qaIn').value.trim(); state.qa = v || P.dash.qa[0]; return render(); }
     case 'addRule': {
       snapshot(); const col = $('#ruleCol').value, op = $('#ruleOp').value, val = $('#ruleVal').value.trim();
       const label = `${col} ${op}${op === 'must not be blank' ? '' : ' ' + (val || '0')}`, n = [4, 17, 9, 2][state.customRules % 4];
-      state.customRules++; const key = 'c' + state.customRules;
-      OPTIONS.rules.push({ key, label: label.charAt(0).toUpperCase() + label.slice(1), sub: `Your check · ${n} rows break this`, choices: [
-        { v: 'mark', t: 'Mark them', rec: true, h: 'Kept and marked in the check report.', log: ['flag', `${n} rows break "${label}": marked`] },
-        { v: 'remove', t: 'Remove them', h: `Removes ${n} rows.`, log: ['drop', `Removed ${n} rows that break "${label}"`] },
-        { v: 'ignore', t: 'Allow them', h: 'Nothing changes.', log: ['keep', `Allowed ${n} rows that break "${label}"`] } ] });
-      state.sel[key] = 'mark'; toast(`Check added: ${n} rows break it`); return render();
+      state.customRules++; const g = R('c' + state.customRules + '_' + state.pack, label.charAt(0).toUpperCase() + label.slice(1), `Your check · ${n} rows break this`, n);
+      OPTIONS.rules.push(g); state.sel[g.key] = 'mark'; markStale('rules'); toast(`Check added: ${n} rows break it`); return render();
     }
   }
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fileInput' && t.files.length) $('#fileNote').textContent = `Got ${[...t.files].map(f => '"' + f.name + '"').join(', ')}. This prototype keeps showing the example files.`;
-  if (t.dataset.role) { snapshot(); state.roles[t.dataset.role] = t.value; render(); }
+  if (t.dataset.role) { snapshot(); state.roles[t.dataset.role] = t.value; markStale('columns'); render(); }
   if (t.id === 'fRegion') { state.region = t.value; render(); }
-  if (t.id === 'fChan' && t.value !== 'All') toast('Prototype: the channel filter works the same way as region in the real app.');
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'wi') { state.whatif = +e.target.value; const x = Math.max(0, (653 * state.whatif / 100 - 470) * 2170 / 1e5);
-    e.target.previousElementSibling.querySelector('b').textContent = state.whatif + '%'; e.target.nextElementSibling.textContent = `+₹${x.toFixed(1)}L a month`; }
+  if (e.target.id === 'wi') { state.whatif = +e.target.value; const W = P.dash.whatif;
+    e.target.previousElementSibling.querySelector('b').textContent = state.whatif + W.unit; e.target.nextElementSibling.textContent = W.calc(state.whatif); }
 });
+resetState('sales');
 render();
 </script>

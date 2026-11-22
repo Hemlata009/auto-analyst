@@ -254,6 +254,13 @@ Also from the test (P1–P7): every number recomputed from the run; a stage depe
 "needs re-run" when an earlier step changes; filters apply to every panel; grouped collapsible change log;
 every warning has an action button.
 
+## 8.7 Use-case packs (decided 2026-11-23)
+
+The engine ships with 7 use-case packs (Sales, Marketing funnel, Customers leaving, HR, Finance, Survey, Operations).
+A pack sets: detection hints, meaning of blank-like values, duplicate keys, extra cleaning and tidy choices, metric
+definitions on the goal step, which analyses are possible (with reasons when not), analysis-specific choices, and the
+dashboard layout. Full matrix and rules: `docs/use-case-option-matrix.md`. Unknown data falls back to universal choices only.
+
 ## 9. Left to the builder
 
 - Exact chart library (Plotly vs ECharts), styling, component library.
