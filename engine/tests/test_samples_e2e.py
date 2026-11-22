@@ -110,3 +110,67 @@ def test_money_ratings_and_comments_are_never_filled_by_default(samples, tmp_pat
     assert not any(c.text.startswith("Filled") and c.column == col for cs in r.changes.values() for c in cs)
     blank = r.df[col].isna() | (r.df[col].astype(str).str.strip() == "")
     assert blank.sum() >= 1 and r.df.loc[blank, "_review"].all()
+
+
+# ---- I12: value-level checks for every pack on the default settings
+# The spelling problems make_samples injects, written as typo -> real value.
+INTENDED_MERGES = {
+    "sales": {"city": {"Mumbay": "Mumbai", "Dehli": "Delhi", "pune": "Pune", "Chenai": "Chennai",
+                       "MUMBAI ": "Mumbai", "delhi": "Delhi"}},
+    "marketing": {"source": {"Googel": "google", "FaceBook": "facebook", "newsltter": "newsletter",
+                             "GOOGLE": "google"}},
+    "churn": {"plan": {"basic": "Basic", "PRO": "Pro", "Pro ": "Pro", "Tem": "Team"}},
+    "hr": {"department": {"sales": "Sales", "Tehc": "Tech", "OPS": "Ops", "Hr ": "HR"}},
+    "finance": {"vendor": {"acme ltd": "Acme Ltd", "Globex ": "Globex", "Initec": "Initech", "UMBRELLA": "Umbrella"}},
+    "survey": {"q2_satisfaction": {"satisfied": "Satisfied", "Satisifed": "Satisfied", "SATISFIED": "Satisfied",
+                                   "Neutrl": "Neutral", "unsatisfied": "Unsatisfied"}},
+    "ops": {},
+}
+NUMBER_COLUMNS = {
+    "sales": ["quantity", "order_value"], "marketing": ["sessions", "spend"], "churn": ["monthly_fee"],
+    "hr": ["salary"], "finance": ["amount", "tax"], "survey": ["duration_seconds", "q1_score"], "ops": ["csat"],
+}
+PACKS = ["sales", "marketing", "churn", "hr", "finance", "survey", "ops"]
+
+
+def _tidy(v) -> str:
+    return " ".join(str(v).split())
+
+
+def _values(s: pd.Series) -> set[str]:
+    return {_tidy(v) for v in s.fillna("") if _tidy(v)}
+
+
+@pytest.mark.parametrize("name", PACKS)
+def test_category_values_change_only_by_intended_merges(samples, name):
+    raw, cfg, r = _default_run(samples, name)
+    tokens = {t.lower() for t in cfg.choices.get("blanks", []) if t != "empty"}
+    intended = INTENDED_MERGES[name]
+    merged = 0
+    for col, role in cfg.roles.items():
+        if role != "category" or col not in r.df.columns:
+            continue
+        mapping = {_tidy(k): v for k, v in cfg.spelling.get(col, {}).items()}
+        assert mapping.items() <= {_tidy(k): v for k, v in intended.get(col, {}).items()}.items(), col
+        merged += len(mapping)
+        before = {mapping.get(v, v) for v in _values(raw[col]) if v.lower() not in tokens}
+        assert _values(r.df[col]) == before, col
+    if intended:
+        assert merged * 2 >= sum(len(m) for m in intended.values())
+
+
+@pytest.mark.parametrize("name", PACKS)
+def test_number_columns_stay_numbers_and_never_fill_columns_are_not_filled(samples, name):
+    from aa_engine.packs import never_fill_columns
+    raw, cfg, r = _default_run(samples, name)
+    for col in NUMBER_COLUMNS[name]:
+        assert cfg.roles[col] in ("number", "measure"), (col, cfg.roles[col])
+        assert pd.api.types.is_float_dtype(r.df[col]), col
+    never = never_fill_columns(load_pack(name), [c for c in r.df.columns if c in raw.columns], cfg.roles)
+    assert set(NUMBER_COLUMNS[name]) - {"quantity", "sessions", "tax", "duration_seconds", "q1_score"} <= never
+    for col in never:
+        assert f"{col}_was_blank" not in r.df.columns, col
+        assert not any(c.column == col and c.text.startswith("Filled") for cs in r.changes.values() for c in cs), col
+        filled = r.df[col].notna() & (r.df[col].astype(str).str.strip() != "")
+        written = raw[col].fillna("").str.strip() != ""
+        assert int(filled.sum()) <= int(written.sum()), col
