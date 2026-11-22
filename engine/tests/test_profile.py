@@ -21,3 +21,25 @@ def test_hr_sensitive_columns(samples):
 def test_profile_never_guesses_measure(samples):
     df, _ = load_table(samples["finance"]); p = profile_table(df)
     assert all(c.role_guess != "measure" for c in p.columns.values())
+
+
+def _role(values, name="col"):
+    import pandas as pd
+    return profile_table(pd.DataFrame({name: values})).columns[name].role_guess
+
+
+def test_alphanumeric_column_is_not_number():
+    assert _role(["u0", "u1", "u2", "u3", "u4"]) != "number"
+
+
+def test_label_header_without_underscore():
+    assert _role([str(100001 + i * 7) for i in range(20)], "orderid") == "label"
+    assert _role([str(560001 + (i % 5)) for i in range(20)], "pincode") == "label"
+
+
+def test_only_person_name_headers_are_personal():
+    vals = ["Asha Rao", "Ben Cole", "Chen Wu", "Dev Rao"] * 3
+    for h in ["name", "full_name", "first_name", "customer_name", "username"]:
+        assert _role(vals, h) == "personal"
+    for h in ["company_name", "product_name", "store_name", "city_name", "brand_name"]:
+        assert _role(vals, h) != "personal"

@@ -49,3 +49,8 @@ def test_count_date_styles():
 
 def test_blank_like():
     assert is_blank_like(" n/a ", {"na", "n/a", "null"}) and is_blank_like("", set()) and not is_blank_like("0", {"na"})
+
+
+@pytest.mark.parametrize("text,expected", [("u1", None), ("A1", None), ("x9", None), ("Rs 5", 5.0), ("INR 1,200", 1200.0)])
+def test_parse_number_rejects_letters(text, expected):
+    assert parse_number(text) == expected

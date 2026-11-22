@@ -14,10 +14,13 @@ BLANK_LIKE_TOKENS = ["na", "n/a", "null", "none", "-", "?", "(not set)", "prefer
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 _PHONE = re.compile(r"^[6-9]\d{9}$")
 _PAN = re.compile(r"^[A-Z]{5}\d{4}[A-Z]$")
-_PERSONAL_HEADER = re.compile(r"(?<![a-z0-9])(email|phone|mobile|pan|aadhaar|name)(?![a-z0-9])")
+_PERSONAL_HEADER = re.compile(r"(?<![a-z0-9])(email|phone|mobile|pan|aadhaar)(?![a-z0-9])")
+_PERSON_NAME_HEADER = re.compile(
+    r"(name|full name|first name|last name|customer name|employee name|contact name|user ?name|"
+    r"candidate name|respondent name)")
 _SENSITIVE_HEADER = re.compile(
     r"(?<![a-z0-9])(gender|sex|religion|caste|marital|date of birth|dob|age band|disability)(?![a-z0-9])")
-_LABEL_HEADER = re.compile(r"(_id|_no|_number|_code|^id|^no|^number|^code)$")
+_LABEL_HEADER = re.compile(r"(id|no|number|code)$")
 _PLAIN_NUMBER = re.compile(r"^[-+]?\d+(\.\d+)?$")
 _SERIAL = re.compile(r"^\d{5}$")
 _LEADING_ZERO = re.compile(r"^0\d+$")
@@ -68,7 +71,7 @@ def _is_personal_value(v: str) -> bool:
 
 def _guess_role(name: str, nb: pd.Series) -> Role:
     h = _header(name)
-    if _PERSONAL_HEADER.search(h) or (len(nb) and _share(nb, _is_personal_value) >= 0.6):
+    if _PERSONAL_HEADER.search(h) or _PERSON_NAME_HEADER.fullmatch(h) or (len(nb) and _share(nb, _is_personal_value) >= 0.6):
         return "personal"
     if _SENSITIVE_HEADER.search(h):
         return "sensitive"

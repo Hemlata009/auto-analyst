@@ -10,6 +10,9 @@ _COMMA_DECIMAL = re.compile(r"\d,\d{1,2}$")  # "12,5", "1.234,56" (not "1,234" o
 _DOT_DECIMAL = re.compile(r"\.\d+$")  # "1,234.56", "3.5"
 
 
+_UNIT_TEXT = re.compile(r"rs\.?|inr|/month|/mo|p\.a\.|per annum", re.IGNORECASE)
+
+
 def _clean_str(v) -> str:
     return "" if pd.isna(v) else str(v).strip()
 
@@ -30,6 +33,9 @@ def parse_number(text: str, decimal_comma: bool = False) -> float | None:
     if not t:
         return None
     # Gap in price-parser: it returns None for "12%", so drop the percent sign first.
+    # Known currency/unit text is allowed; any other letter means this is not a number ("u1", "A1").
+    if re.search(r"[A-Za-z]", _UNIT_TEXT.sub("", t)):
+        return None
     price = Price.fromstring(t.replace("%", ""), decimal_separator="," if decimal_comma else ".")
     if price.amount is None:
         return None
