@@ -1,0 +1,12 @@
+id: churn
+name: Customers leaving / subscriptions
+short: Customers leaving
+detect_columns: ["^customer_?id$", "^(signup|start)_date$", "cancel", "^plan$", "monthly_fee"]
+blank_tokens: {"na": true, "0": false}
+blank_means_active: {"cancel_date": "Still subscribed"}
+fill_lookup: {"monthly_fee": "plan"}
+exclude_suggestions:
+  - {key: staff_accounts, label: "Staff and free test accounts", column: customer_id, op: startswith, value: "TEST"}
+rule_suggestions:
+  - {key: c_after, label: "cancel_date after signup_date", column: cancel_date, op: after_column, other_column: signup_date, action: mark}
+  - {key: c_fee, label: "Monthly fee must be above 0", column: monthly_fee, op: gt, value: 0, action: mark}

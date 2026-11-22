@@ -31,3 +31,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+
+[tool.setuptools.package-data]
+"aa_engine.packs" = ["*.yaml"]

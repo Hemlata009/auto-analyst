@@ -1,0 +1,14 @@
+id: survey
+name: Survey / feedback
+short: Survey
+detect_columns: ["^respondent", "^email$", "submitted", '^q\d', "duration"]
+blank_tokens: {"n/a": true, "prefer not to say": false, "0": false}
+duplicate_key: ["^email$"]
+duplicate_default: key
+keep_default: last
+never_fill: ['^q\d']
+exclude_suggestions:
+  - {key: staff_emails, label: "Staff test answers", column: email, op: startswith, value: "test@"}
+rule_suggestions:
+  - {key: q_score, label: "Score between 0 and 10", column: q1_score, op: between, value: 0, value2: 10, action: blank}
+  - {key: q_fast, label: "Took at least 60 seconds", column: duration_seconds, op: ge, value: 60, action: mark}

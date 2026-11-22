@@ -1,0 +1,13 @@
+id: sales
+name: Sales / orders
+short: Sales
+detect_columns: ["^order_?id$", "^order_?date$", "^(order_value|revenue)$", "^quantity$", "^product$"]
+blank_tokens: {"na": true, "n/a": true, "null": true, "-": true, "999": false, "0": false}
+duplicate_default: exact
+keep_default: first
+exclude_suggestions:
+  - {key: test_orders, label: "Test orders", column: order_id, op: startswith, value: "TEST"}
+rule_suggestions:
+  - {key: s_value, label: "Order value must be above 0", column: order_value, op: gt, value: 0, action: mark}
+  - {key: s_qty, label: "Quantity must be above 0", column: quantity, op: gt, value: 0, action: blank}
+  - {key: s_future, label: "No orders dated in the future", column: order_date, op: not_future, action: remove}

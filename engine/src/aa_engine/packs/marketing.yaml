@@ -1,0 +1,13 @@
+id: marketing
+name: Marketing funnel / website events
+short: Marketing
+detect_columns: ["^user_?id$", "^event_?(id|name)$", "timestamp", "^(utm_)?source$", "^(utm_)?campaign$"]
+blank_tokens: {"(not set)": true, "(direct)": false, "-": true}
+duplicate_key: ["^user_?id$", "^event_?name$"]
+duplicate_default: key
+timezone_from: UTC
+exclude_suggestions:
+  - {key: test_utm, label: "Test campaigns", column: campaign, op: contains, value: "test"}
+rule_suggestions:
+  - {key: m_spend, label: "Spend must not be negative", column: spend, op: ge, value: 0, action: mark}
+  - {key: m_future, label: "No events in the future", column: timestamp_utc, op: not_future, action: remove}

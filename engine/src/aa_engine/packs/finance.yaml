@@ -1,0 +1,15 @@
+id: finance
+name: Finance / expenses vs budget
+short: Finance
+detect_columns: ["invoice", "^vendor$", "^amount$", "invoice_date", "^currency$"]
+blank_tokens: {"na": true, "n/a": true}
+dash_means_zero: true
+duplicate_key: ["^vendor$", "^invoice_?no$", "^amount$"]
+duplicate_default: key
+never_fill: ["^amount$"]
+keep_mostly_empty: ["po_number"]
+exclude_suggestions:
+  - {key: intercompany, label: "Inter-company transfers", column: vendor, op: contains, value: "inter-company"}
+rule_suggestions:
+  - {key: f_future, label: "No invoices dated in the future", column: invoice_date, op: not_future, action: remove}
+  - {key: f_amount, label: "Every invoice needs an amount", column: amount, op: not_blank, action: mark}

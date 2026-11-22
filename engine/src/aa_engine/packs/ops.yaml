@@ -1,0 +1,15 @@
+id: ops
+name: Operations / support tickets
+short: Operations
+detect_columns: ["^ticket_?id$", "opened_at", "resolved_at", "^csat$", "^priority$"]
+blank_tokens: {"na": true, "n/a": true}
+zero_is_blank: true
+duplicate_key: ["^ticket_?id$"]
+duplicate_default: key
+keep_default: last
+blank_means_active: {"resolved_at": "Still open"}
+exclude_suggestions:
+  - {key: spam_test, label: "Spam and test tickets", column: category, op: in, value: ["Spam", "Test"]}
+rule_suggestions:
+  - {key: o_after, label: "resolved_at after opened_at", column: resolved_at, op: after_column, other_column: opened_at, action: mark}
+  - {key: o_csat, label: "csat between 1 and 5", column: csat, op: between, value: 1, value2: 5, action: blank}

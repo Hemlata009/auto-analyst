@@ -1,0 +1,11 @@
+id: hr
+name: People / HR
+short: People
+detect_columns: ["^employee_?id$", "^department$", "exit_date", "join_date", "salary"]
+blank_tokens: {"na": true, "n/a": true, "prefer not to say": false, "0": false}
+blank_means_active: {"exit_date": "Still employed"}
+never_fill: ["^rating$"]
+rule_suggestions:
+  - {key: h_after, label: "exit_date after join_date", column: exit_date, op: after_column, other_column: join_date, action: mark}
+  - {key: h_salary, label: "Salary must be above 0", column: salary, op: gt, value: 0, action: mark}
+  - {key: h_dob, label: "Date of birth not in the future", column: date_of_birth, op: not_future, action: remove}
