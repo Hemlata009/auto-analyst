@@ -212,3 +212,15 @@ def test_spelling_ignores_blank_like_tokens():
 def test_apply_spelling_matches_after_trimming():
     out, ch = apply_spelling(pd.DataFrame({"c": ["MUMBAI", "Mumbai", "x"]}), "c", {"MUMBAI ": "Mumbai"})
     assert list(out["c"]) == ["Mumbai", "Mumbai", "x"] and "1 cell" in ch[0].text
+
+
+def test_window_copies_keep_key_parts_apart():   # D6: ("ab","c") is not ("a","bc")
+    df = pd.DataFrame({"u": ["ab", "a"], "e": ["c", "bc"], "t": ["2026-10-01 10:00:00", "2026-10-01 10:00:01"]})
+    out, _ = remove_duplicates(df, "key", ["u", "e", "t"], within_seconds=2)
+    assert len(out) == 2
+
+
+def test_mostly_empty_means_more_than_60_percent():   # D7
+    df = pd.DataFrame({"x": ["", "", "", "a", "b"], "y": ["", "", "", "", "b"]})
+    out, ch = drop_mostly_empty(df, 0.6)
+    assert list(out.columns) == ["x"] and len(ch) == 1

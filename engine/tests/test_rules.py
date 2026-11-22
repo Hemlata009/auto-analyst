@@ -81,3 +81,24 @@ def test_unreadable_dates_reported():
 def test_not_future_compares_calendar_days():
     df = pd.DataFrame({"v": ["2026-10-20 15:00", "2026-10-21 00:00"]})
     assert evaluate_rule(df, mk("not_future"), TODAY).tolist() == [False, True]
+
+
+@pytest.mark.parametrize("kw", [dict(op="between", value=1), dict(op="between", value2=5), dict(op="gt"),
+                                dict(op="le"), dict(op="after_column")])
+def test_rule_spec_rejects_missing_values(kw):   # D1
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        RuleSpec(key="k", label="l", column="c", **kw)
+
+
+def test_pipeline_turns_a_bad_rule_into_a_skipped_line(tmp_path):   # D1
+    from aa_engine import default_config, load_pack, load_table, profile_table
+    from aa_engine.pipeline import run_pipeline
+    p = tmp_path / "x.csv"
+    p.write_text("item,qty\nA,1\nB,7\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.rules.append(RuleSpec.model_construct(key="bad", label="Qty between", column="qty", op="between",
+                                              value=1, value2=None, other_column=None, action="mark"))
+    r = run_pipeline([p], cfg, date(2026, 10, 20))
+    assert r.rows_out == 2 and any("Qty between" in s and "highest value" in s for s in r.skipped)

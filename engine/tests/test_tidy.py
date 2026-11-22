@@ -113,3 +113,14 @@ def test_mask_tag_is_long_enough_to_avoid_collisions():   # I8
     out, ch = mask_personal(pd.DataFrame({"e": emails}), ["e"], "mask")
     tags = out["e"].str.split("#").str[1]
     assert tags.str.len().eq(10).all() and tags.nunique() == 3000 and out.loc[0, "e"].startswith("u****@gmail.com#")
+
+
+def test_exclude_rows_ignores_case_and_spaces():   # D4
+    df = pd.DataFrame({"cid": ["test1", " TEST2", "C3", "Spam ", "x"], "cat": ["a", "b", "c", "SPAM", " test "]})
+    f = [RowFilter(key="t", label="Test", column="cid", op="startswith", value="TEST"),
+         RowFilter(key="s", label="Spam", column="cat", op="in", value=["Spam", "Test"])]
+    out, ch = exclude_rows(df, f)
+    assert list(out["cid"]) == ["C3"] and [c.rows_removed for c in ch] == [2, 2]
+    out, _ = exclude_rows(df, [RowFilter(key="e", label="e", column="cid", op="eq", value="spam"),
+                               RowFilter(key="c", label="c", column="cat", op="contains", value="TES")])
+    assert list(out["cid"]) == ["test1", " TEST2", "C3"]

@@ -167,3 +167,13 @@ def test_line_breaks_inside_quoted_cells_are_kept(tmp_path):   # I6
     df, _ = load_table(p)
     assert len(df) == 3 and df.loc[0, "comment"] == "line1\nline2" and df.loc[1, "comment"] == "a\x0cb"
     assert list(df["city"]) == ["Pune", "Delhi", "Agra"]
+
+
+def test_join_blank_keys_never_match(tmp_path):   # D5
+    left = pd.DataFrame({"k": ["1", "", " ", "2"], "a": ["p", "q", "r", "s"]})
+    right = pd.DataFrame({"k": ["1", "", "2"], "x": ["A", "BLANK", "B"]})
+    out, changes, stats = join_tables(left, right, on=["k"])
+    assert len(out) == 4 and list(out["x"].fillna("-")) == ["A", "-", "-", "B"]
+    assert stats["unmatched"] == 2 and any("blank" in c.text for c in changes)
+    inner, _, _ = join_tables(left, right, on=["k"], how="inner")
+    assert list(inner["a"]) == ["p", "s"]

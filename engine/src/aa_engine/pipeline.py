@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
+from pydantic import ValidationError
 
 from . import clean, rules as rules_mod, tidy
 from .errors import LoadError
@@ -29,7 +30,7 @@ from .options import _key_columns
 from .packs import blank_token_scope, load_pack, never_fill_columns
 from .parsing import parse_number_series
 from .profile import Profile, profile_table
-from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
+from .types import Change, OptionGroup, RowFilter, RunConfig, StageId, rule_problem
 
 STAGE_ORDER: list[StageId] = ["upload", "columns", "clean", "rules", "shape"]
 SETTINGS_VERSION = 1
@@ -326,10 +327,14 @@ class _Run:
     def rules(self, df: pd.DataFrame) -> pd.DataFrame:
         for r in self.cfg.rules:
             spec = r.model_copy(update={"action": self.ch.get(f"rule:{r.key}", r.action)})
+            problem = rule_problem(spec)
+            if problem:
+                self.skip(r.label, r.column, problem)
+                continue
             try:
                 df, ch = rules_mod.apply_rules(df, [spec], self.today)
-            except ValueError:
-                self.skip(r.label, r.column)
+            except (ValueError, TypeError) as e:
+                self.skip(r.label, r.column, str(e) or "the rule could not be checked")
                 continue
             df = df.reset_index(drop=True)
             self.log("rules", ch)
@@ -339,9 +344,8 @@ class _Run:
     def shape(self, df: pd.DataFrame) -> pd.DataFrame:
         ch, pack = self.ch, self.pack
         roles = dict(self.cfg.roles)
-        if ch.get("numtext") == "leave":
-            roles = {c: r for c, r in roles.items() if r not in ("number", "measure")}
-        df, c = tidy.apply_types(df, roles, dayfirst=ch.get("dateRead", "dayfirst") == "dayfirst")
+        df, c = tidy.apply_types(df, roles, dayfirst=ch.get("dateRead", "dayfirst") == "dayfirst",
+                                 text_numbers="leave" if ch.get("numtext") == "leave" else "fix")
         self.log("shape", c)
 
         if ch.get("tz") in _TIMEZONES and pack.timezone_from:
@@ -446,7 +450,13 @@ def load_settings(path: Path) -> RunConfig:
         raise ValueError(f"This settings file was saved by a different version of Auto Analyst "
                          f"(file version {version}, this app reads version {SETTINGS_VERSION}), so it cannot be used. "
                          "Please set your choices again and save a new settings file.")
-    return RunConfig(**data)
+    try:
+        return RunConfig(**data)
+    except ValidationError as e:
+        first = e.errors()[0]
+        where = " > ".join(str(x) for x in first.get("loc", ()))
+        raise ValueError(f"This settings file has a setting Auto Analyst cannot use ({where}: {first.get('msg', '')}). "
+                         "Please set your choices again and save a new settings file.") from None
 
 
 def _referenced_columns(config: RunConfig) -> set[str]:

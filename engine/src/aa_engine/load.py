@@ -337,8 +337,17 @@ def _norm_key(s: pd.Series) -> pd.Series:
 def join_tables(left: pd.DataFrame, right: pd.DataFrame, on: list[str],
                 how: Literal["left", "inner"] = "left") -> tuple[pd.DataFrame, list[Change], dict]:
     lk, rk = left.copy(), right.copy()
-    lk["__k"] = list(zip(*[_norm_key(left[c]) for c in on]))
-    rk["__k"] = list(zip(*[_norm_key(right[c]) for c in on]))
+
+    def keys(df: pd.DataFrame, side: str) -> tuple[list, int]:
+        # A blank key says nothing about which row it belongs to, so it never matches anything:
+        # each blank-key row gets its own key that the other file cannot have.
+        parts = [_norm_key(df[c]) for c in on]
+        blank = pd.concat([p.str.strip() == "" for p in parts], axis=1).any(axis=1).to_numpy()
+        out = [(side, i) if b else k for i, (k, b) in enumerate(zip(zip(*parts), blank))]
+        return out, int(blank.sum())
+
+    lk["__k"], blank_left = keys(left, "\x00left")
+    rk["__k"], _ = keys(right, "\x00right")
     rcount = rk["__k"].value_counts()
     per_left = lk["__k"].map(rcount).fillna(0).astype(int)
     unmatched = int((per_left == 0).sum())
@@ -352,6 +361,9 @@ def join_tables(left: pd.DataFrame, right: pd.DataFrame, on: list[str],
     tidied = int(sum(1 for r, m in zip(lraw, per_left > 0) if m and r not in rraw))
     changes = [Change(stage="upload", kind="find",
                       text=f"{match_rate:.0%} of the rows in the first file found a match in the second file.")]
+    if blank_left:
+        changes.append(Change(stage="upload", kind="flag",
+                              text=f"{blank_left} row(s) in the first file have a blank {', '.join(on)}, so they were not matched."))
     if tidied:
         changes.append(Change(stage="upload", kind="flag",
                               text=f"{tidied} row(s) matched only after the keys were normalised (extra spaces, capitals and leading zeros ignored, so '001' matches '1')."))

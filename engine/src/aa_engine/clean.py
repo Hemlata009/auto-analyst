@@ -86,7 +86,7 @@ def _window_copies(df: pd.DataFrame, key: list[str], keep: str, within_seconds: 
     frame = df.loc[~nat, others].copy() if others else pd.DataFrame(index=df.index[~nat])
     frame["__t"] = times[~nat]
     if others:
-        codes = frame[others].astype(str).agg("".join, axis=1)  # one text key per row, no groupby quirks
+        codes = frame[others].astype(str).agg("\x1f".join, axis=1)  # one text key per row; \x1f keeps parts apart
         groups = [list(ix) for ix in codes.groupby(codes, sort=False).groups.values()]
     else:
         groups = [list(frame.index)]
@@ -267,7 +267,7 @@ def fill_dates(df, column: str, method: Literal["leave", "ffill", "drop"] = "lea
 def drop_mostly_empty(df, threshold: float = 0.6, keep: list[str] | None = None):
     keep = keep or []
     share = {c: _blank_mask(df[c]).mean() for c in df.columns} if len(df) else {}
-    drop = [c for c in df.columns if c not in keep and share.get(c, 0) >= threshold]
+    drop = [c for c in df.columns if c not in keep and share.get(c, 0) > threshold]   # "more than 60%"
     changes = [_change("drop", f"Dropped column {c}: {share[c]:.0%} of it was empty", c) for c in drop]
     return df.drop(columns=drop), changes
 

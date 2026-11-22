@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 StageId = Literal["upload", "columns", "goal", "clean", "rules", "shape"]
 Role = Literal["label", "date", "number", "measure", "category", "text", "personal", "sensitive", "ignore"]
@@ -43,6 +43,24 @@ class RuleSpec(BaseModel):
     value2: float | None = None
     other_column: str | None = None
     action: Literal["mark", "remove", "blank", "ignore"] = "mark"
+
+    @model_validator(mode="after")
+    def _has_needed_values(self) -> "RuleSpec":
+        problem = rule_problem(self)
+        if problem:
+            raise ValueError(problem)
+        return self
+
+
+def rule_problem(rule: "RuleSpec") -> str | None:
+    """Plain reason a rule cannot be checked, or None if it is complete."""
+    if rule.op == "between" and (rule.value is None or rule.value2 is None):
+        return "a 'between' rule needs a lowest and a highest value"
+    if rule.op in ("gt", "ge", "lt", "le") and rule.value is None:
+        return "this rule needs a number to compare with"
+    if rule.op == "after_column" and not rule.other_column:
+        return "this rule needs the other date column to compare with"
+    return None
 
 
 class RowFilter(BaseModel):

@@ -273,3 +273,24 @@ def test_run_result_lists_renamed_columns(tmp_path):   # I7
     r = run_pipeline([p], cfg, TODAY)
     assert r.renamed == {"Order ID": "order_id", "Order Value": "order_value", "Review": "review"}
     assert {"_review", "order_value", "review"} <= set(r.df.columns)
+
+
+def test_invalid_settings_file_gives_plain_error(tmp_path):   # D2
+    from pydantic import ValidationError
+    p = tmp_path / "s.json"
+    p.write_text('{"version": 1, "pack": "sales", "rules": [{"key": "x", "op": "gt"}]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="settings file") as e:
+        load_settings(p)
+    assert not isinstance(e.value, ValidationError)
+
+
+def test_numtext_leave_keeps_only_text_numbers_as_written(samples):   # D3
+    df, _ = load_table(samples["sales"])
+    cfg = default_config(profile_table(df), load_pack("sales"), df)
+    cfg.choices["numtext"] = "leave"
+    r = run_pipeline([samples["sales"]], cfg, date(2027, 1, 1))
+    texts = [v for v in r.df["order_value"] if isinstance(v, str)]
+    assert sorted(texts) == sorted(["₹1,25,000", "(1,200)", "₹2,50,000", "1,500", "(800)", "₹95,000"])
+    assert sum(isinstance(v, float) and v == v for v in r.df["order_value"]) > 150
+    assert pd.api.types.is_float_dtype(r.df["quantity"])
+    assert any("left 6" in c.text for c in r.changes["shape"])

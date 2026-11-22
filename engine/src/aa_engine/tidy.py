@@ -35,7 +35,23 @@ def _to_numbers(s: pd.Series) -> tuple[pd.Series, int]:
     return out, bad
 
 
-def apply_types(df: pd.DataFrame, roles: dict[str, Role], dayfirst: bool = True):
+_PLAIN_NUMBER = re.compile(r"^\s*[-+]?\d+(\.\d+)?\s*$")
+
+
+def _leave_text_numbers(s: pd.Series) -> tuple[pd.Series, int, str | None]:
+    """"Leave as is" for numbers written as text: plain numbers become numbers, cells such as
+    "₹1,25,000" or "(1,200)" keep their text, so they stay out of totals."""
+    text = s.map(lambda v: isinstance(v, str) and v.strip() != "" and not _PLAIN_NUMBER.match(v))
+    if not text.any():
+        return _to_numbers(s)[0], 0, None
+    nums, _ = _to_numbers(s.where(~text, ""))
+    out = nums.astype(object)
+    out[text] = s[text]
+    return out, int(text.sum()), str(s[text].iloc[0]).strip()
+
+
+def apply_types(df: pd.DataFrame, roles: dict[str, Role], dayfirst: bool = True,
+                text_numbers: Literal["fix", "leave"] = "fix"):
     out = df.copy()
     changes: list[Change] = []
     for col, role in roles.items():
@@ -45,6 +61,13 @@ def apply_types(df: pd.DataFrame, roles: dict[str, Role], dayfirst: bool = True)
             out = out.drop(columns=[col])
             changes.append(Change(stage="shape", kind="drop", column=col,
                                   text=f"Left out the column {col} as you asked."))
+        elif role in _NUMBER_ROLES and text_numbers == "leave":
+            out[col], left, example = _leave_text_numbers(out[col])
+            text = f"Read {col} as numbers."
+            if left:
+                text += (f" As you asked, left {left} values written as text (like '{example}') as they are, "
+                         "so they are not in totals.")
+            changes.append(Change(stage="shape", kind="fix", column=col, text=text))
         elif role in _NUMBER_ROLES:
             out[col], bad = _to_numbers(out[col])
             text = f"Read {col} as numbers."
@@ -131,8 +154,9 @@ def simple_names(df: pd.DataFrame):
 
 
 def _filter_mask(s: pd.Series, f: RowFilter) -> pd.Series:
-    t = s.astype("string")
-    vals = [f.value] if isinstance(f.value, str) else list(f.value)
+    # Capitals and extra spaces are ignored: "Test", " TEST2" and "test" all match "TEST".
+    t = s.astype("string").str.strip().str.casefold()
+    vals = [str(v).strip().casefold() for v in ([f.value] if isinstance(f.value, str) else f.value)]
     if f.op == "eq":
         m = t == vals[0]
     elif f.op == "in":
