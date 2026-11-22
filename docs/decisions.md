@@ -23,3 +23,4 @@
 | 2026-11-23 | Design approved after prototype v3 review (re-test: 292/292 pass); next: implementation plan | [use-case testing](discussions/2026-11-23_use-case-testing.md) |
 | 2026-11-23 | Build split into 6 plans; Plan 1 = engine foundation (10 tasks, test-first) | [build plan](discussions/2026-11-23_build-plan-engine.md) |
 | 2026-11-23 | Plan 1 paused: InsightFlow already has a built engine for the same idea; user to decide merge/reuse/separate | [insightflow overlap](discussions/2026-11-23_insightflow-overlap.md) |
+| 2026-11-23 | Keep Auto Analyst separate from InsightFlow; build our own engine (Plan 1 resumes) | [insightflow overlap](discussions/2026-11-23_insightflow-overlap.md) |

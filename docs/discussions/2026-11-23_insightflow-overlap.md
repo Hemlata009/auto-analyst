@@ -27,3 +27,8 @@ Another helper on your computer is already building a very similar app, for sale
 ## Technical explanation
 Plan 1 (aa_engine: load, profile, clean, rules, tidy, packs, pipeline) overlaps InsightFlow Phase 1 almost fully.
 InsightFlow's layered YAML rule books (default → domain → dataset) map naturally onto our packs.
+
+## Decision (user)
+"Go with our plan... leave InsightFlow." → Projects stay separate. Auto Analyst builds its own engine per Plan 1.
+No further coordination with the InsightFlow session. Practical note kept: avoid port 8000 and don't run heavy
+jobs while InsightFlow's app is running (PC has ~6 GB RAM).
