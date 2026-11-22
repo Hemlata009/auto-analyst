@@ -7,6 +7,7 @@ duplicate_key: ["^user_?id$", "^(timestamp(_utc)?|event_?name)$"]
 duplicate_default: key
 duplicate_window_seconds: 2
 timezone_from: UTC
+time_columns: ["utc", "timestamp"]
 exclude_suggestions:
   - {key: test_utm, label: "Test campaigns", column: campaign, op: contains, value: "test"}
 rule_suggestions:

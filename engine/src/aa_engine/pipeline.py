@@ -345,8 +345,8 @@ class _Run:
         self.log("shape", c)
 
         if ch.get("tz") in _TIMEZONES and pack.timezone_from:
-            cols = [n for n, r in roles.items()
-                    if r == "date" and n in df.columns and re.search(r"utc|timestamp", n.lower())]
+            cols = [n for n, r in roles.items() if r == "date" and n in df.columns
+                    and (not pack.time_columns or any(re.search(p, n.lower()) for p in pack.time_columns))]
             if cols:
                 df, c = tidy.convert_timezone(df, cols, pack.timezone_from, _TIMEZONES[ch["tz"]])
                 self.log("shape", c)

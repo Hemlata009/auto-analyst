@@ -27,3 +27,10 @@ def test_all_packs_load_in_order():
     assert [p.id for p in list_packs()] == IDS
     assert load_pack("survey").keep_default == "last" and load_pack("finance").dash_means_zero
     assert load_pack("marketing").timezone_from == "UTC" and load_pack("generic").id == "generic"
+
+
+def test_time_zone_columns_come_from_pack_data():   # pack-specific names live in YAML, not in code
+    assert load_pack("marketing").time_columns == ["utc", "timestamp"]
+    import inspect
+    from aa_engine import pipeline
+    assert "timestamp" not in inspect.getsource(pipeline)
