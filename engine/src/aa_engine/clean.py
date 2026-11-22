@@ -212,12 +212,19 @@ def fill_numbers(df, column: str,
     return out, [_change("fix", text, column)]
 
 
-def fill_categories(df, column: str, method: Literal["frequent", "unknown", "drop"],
+def fill_categories(df, column: str, method: Literal["frequent", "unknown", "drop", "review", "keep"],
                     unknown_label: str = "Unknown"):
     out = _as_object(df, column)
     blank = _blank_mask(out[column])
     n = int(blank.sum())
     label = f"blank {column} value"
+    if method == "keep":
+        return out, [_change("keep", f"Left {_plural(n, label)} blank", column)]
+    if method == "review":
+        if "_review" not in out.columns:
+            out["_review"] = False
+        out.loc[blank, "_review"] = True
+        return out, [_change("flag", f"Marked {_plural(n, 'row')} with a blank {column} for you to review", column)]
     if method == "drop":
         out = out[~blank].copy()
         return out, [_change("drop", f"Removed {_plural(n, 'row')} with a blank {column}", column, rows_removed=n)]

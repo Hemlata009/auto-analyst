@@ -29,6 +29,8 @@ from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
 
 STAGE_ORDER: list[StageId] = ["upload", "columns", "clean", "rules", "shape"]
 SETTINGS_VERSION = 1
+# The only methods allowed on never-fill columns: they do not invent values.
+_SAFE_FOR_NEVER_FILL = {"review", "keep", "drop"}
 _TIMEZONES = {"ist": "Asia/Kolkata"}
 
 
@@ -167,8 +169,12 @@ class _Run:
                                                                      pack.duplicate_window_seconds),
                                    df, "clean").reset_index(drop=True)
 
+        never = {c for c in df.columns if any(re.search(p, c.lower()) for p in pack.never_fill)}
         group_by = next((c for c, r in self.cfg.roles.items() if r == "category" and c in df.columns), None)
         for key, val in ch.items():
+            if key[:4] in ("num:", "cat:") and key[4:] in never and val not in _SAFE_FOR_NEVER_FILL:
+                self.skipped.append(f"Did not fill {key[4:]}: money, ratings and survey answers are never guessed.")
+                continue
             if key.startswith("num:"):
                 col = key[4:]
                 if not self.has(df, "Blank numbers", col):

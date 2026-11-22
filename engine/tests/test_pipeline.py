@@ -110,3 +110,14 @@ def test_exclusion_sees_raw_emails_then_emails_are_masked(tmp_path):
     assert all("****" in e and "gmail" in e or "****" in e for e in r.df["email"])
     assert not any("ourstore" in e for e in r.df["email"])
     assert any(c.stage == "columns" for c in r.changes["columns"])
+
+
+def test_never_fill_guard_refuses_guessing_from_settings(tmp_path):
+    p = tmp_path / "x.csv"
+    p.write_text("respondent_id,q2_satisfaction\n1,Good\n2,\n3,Good\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("survey"), df)
+    cfg.choices["cat:q2_satisfaction"] = "frequent"
+    r = run_pipeline([p], cfg, TODAY)
+    assert "Did not fill q2_satisfaction: money, ratings and survey answers are never guessed." in r.skipped
+    assert (r.df["q2_satisfaction"] == "").sum() == 1

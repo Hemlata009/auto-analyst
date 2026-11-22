@@ -167,3 +167,12 @@ def test_duplicates_by_key_within_seconds():
     assert list(out["id"]) == ["a", "c", "d"] and ch[0].rows_removed == 2
     out, ch = remove_duplicates(df, "key", key=["user", "ts"], keep="last", within_seconds=2)
     assert list(out["id"]) == ["b", "d", "e"]
+
+
+def test_fill_categories_review_and_keep_never_invent():
+    df = pd.DataFrame({"q": ["Good", "", "Bad", ""]})
+    out, ch = fill_categories(df, "q", "review")
+    assert list(out["q"]) == ["Good", "", "Bad", ""] and list(out["_review"]) == [False, True, False, True]
+    assert ch[0].kind == "flag"
+    out, ch = fill_categories(df, "q", "keep")
+    assert list(out["q"]) == ["Good", "", "Bad", ""] and ch[0].kind == "keep" and "_review" not in out.columns

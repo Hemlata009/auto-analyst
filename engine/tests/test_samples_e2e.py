@@ -46,3 +46,23 @@ def test_never_fill_columns_get_no_invented_values(samples):
     r = run_pipeline([path], cfg, TODAY)
     assert r.df["amount"].isna().sum() == MANIFEST["finance"]["blank_amounts"]
     assert r.df["_review"].sum() == MANIFEST["finance"]["blank_amounts"]
+
+
+@pytest.mark.parametrize("name,col", [("finance", "amount"), ("survey", "q2_satisfaction"), ("hr", "salary")])
+def test_never_fill_cells_stay_blank_in_every_pack(samples, tmp_path, name, col):
+    pack = load_pack(name)
+    raw, _ = load_table(samples[name])
+    if name == "hr":   # hr never_fill is ^rating$; the sample has no rating column, so add one
+        col = "rating"
+        raw[col] = [str(1 + i % 5) for i in range(len(raw))]
+    blanks = list(range(3, 13))
+    raw.loc[blanks, col] = ""
+    p = tmp_path / f"{name}.csv"
+    raw.to_csv(p, index=False)
+    cfg = default_config(profile_table(raw), pack, raw, inspect_file(p))
+    assert col in "".join(k for k in cfg.choices if k.endswith(col)) and cfg.choices[
+        f"num:{col}" if f"num:{col}" in cfg.choices else f"cat:{col}"] == "review"
+    r = run_pipeline([p], cfg, TODAY)
+    blank = r.df[col].isna() | (r.df[col].astype(str).str.strip() == "")
+    assert blank.sum() >= 1 and r.df.loc[blank, "_review"].all() and r.df["_review"].sum() == blank.sum()
+    assert not any("Filled" in c.text and col in c.text for cs in r.changes.values() for c in cs)

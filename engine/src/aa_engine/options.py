@@ -174,6 +174,13 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
         c = cols[col]
         if c.blank_pct > 0 and col not in active_cols:
             top = c.examples[0] if c.examples else "the most common value"
+            if col in never:
+                add(f"cat:{col}", "clean", "Blank answers", [
+                    _c("review", "Leave out and mark for review", "Never invent ratings or answers. These rows are marked so you can check them.", True),
+                    _c("keep", "Keep them blank", "Kept as empty."),
+                    _c("drop", "Remove those rows", f"Loses {c.blank_pct:.1%} of the data.")],
+                    detail=f"{col}: {c.blank_pct:.1%} blank")
+                continue
             add(f"cat:{col}", "clean", "Blank categories", [
                 _c("frequent", "Most common value", f"Fills blanks with {top}.", True),
                 _c("unknown", 'Mark as "Unknown"', "Keeps it honest: they show up as their own group."),
