@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -45,6 +45,7 @@ class RunResult:
     rows_in: int
     rows_out: int
     skipped: list[str]
+    renamed: dict[str, str] = field(default_factory=dict)   # old column name -> new simple name
 
 
 @dataclass
@@ -69,6 +70,7 @@ class _Run:
         self.changes: dict[StageId, list[Change]] = {s: [] for s in STAGE_ORDER}
         self.skipped: list[str] = []
         self.new_personal: list[str] = []
+        self.renamed: dict[str, str] = {}
 
     def log(self, stage: StageId, changes: list[Change]) -> None:
         self.changes[stage].extend(changes)
@@ -367,7 +369,8 @@ class _Run:
         df = self.columns(df)
 
         if ch.get("names") == "clean":
-            df, c, _ = tidy.simple_names(df)
+            df, c, mapping = tidy.simple_names(df)
+            self.renamed = {o: n for o, n in mapping.items() if o != n}
             self.log("shape", c)
         return df.reset_index(drop=True)
 
@@ -378,7 +381,8 @@ def run_pipeline(files: list[Path], config: RunConfig, today: date) -> RunResult
     df = run.clean(df)
     df = run.rules(df)
     df = run.shape(df)
-    return RunResult(df=df, changes=run.changes, rows_in=rows_in, rows_out=len(df), skipped=run.skipped)
+    return RunResult(df=df, changes=run.changes, rows_in=rows_in, rows_out=len(df), skipped=run.skipped,
+                     renamed=run.renamed)
 
 
 # ---------------------------------------------------------------- stale stages

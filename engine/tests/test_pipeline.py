@@ -262,3 +262,14 @@ def test_new_personal_column_next_month_is_masked_and_reported(tmp_path):   # I1
     r = run_pipeline([b], cfg, TODAY)
     assert all("****" in v or "xxxx" in v for v in r.df["contact"]) and not any("asha@" in v for v in r.df["contact"])
     assert any("contact" in c.text and "new" in c.text for c in r.changes["columns"])
+
+
+def test_run_result_lists_renamed_columns(tmp_path):   # I7
+    p = tmp_path / "x.csv"
+    p.write_text("Order ID,Order Value,Review\nA1,10,ok\nA2,,ok\nA3,30,bad\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    assert cfg.choices["names"] == "clean" and cfg.choices["num:Order Value"] == "review"
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.renamed == {"Order ID": "order_id", "Order Value": "order_value", "Review": "review"}
+    assert {"_review", "order_value", "review"} <= set(r.df.columns)

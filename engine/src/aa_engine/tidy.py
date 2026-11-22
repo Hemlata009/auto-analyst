@@ -78,27 +78,56 @@ def convert_timezone(df: pd.DataFrame, columns: list[str], from_tz: str, to_tz: 
     return out, changes
 
 
+# Marker columns the engine adds next to a column; they are renamed with that column.
+_MARKER_SUFFIXES = ("_was_blank", "_unusual", "_status")
+
+
 def simple_names(df: pd.DataFrame):
-    old = list(df.columns)
-    cleaned = list(df.clean_names(strip_underscores=True).columns)
-    seen: set[str] = set()
-    new = []
-    for name in cleaned:
+    """Simple style names for the user's columns (pyjanitor clean_names; our code only resolves
+    collisions). Engine columns starting with "_" stay as they are, and marker columns such as
+    "Order Value_was_blank" follow their column ("order_value_was_blank")."""
+    old = [str(c) for c in df.columns]
+    present = set(old)
+
+    def base_of(c: str):
+        for suf in _MARKER_SUFFIXES:
+            if c.endswith(suf) and c[: -len(suf)] in present:
+                return c[: -len(suf)], suf
+        return None
+
+    user = [c for c in old if not c.startswith("_") and base_of(c) is None]
+    cleaned = dict(zip(user, pd.DataFrame(columns=user).clean_names(strip_underscores=True).columns))
+    seen: set[str] = {c for c in old if c.startswith("_")}
+    mapping: dict[str, str] = {c: c for c in seen}
+
+    def unique(name: str) -> str:
         cand, n = name, 1
         while cand in seen:
             n += 1
             cand = f"{name}_{n}"
         seen.add(cand)
-        new.append(cand)
+        return cand
+
+    for c in user:
+        mapping[c] = unique(str(cleaned[c]))
+
+    def resolve(c: str) -> str:
+        if c not in mapping:
+            base, suf = base_of(c)  # type: ignore[misc]
+            mapping[c] = unique(resolve(base) + suf)
+        return mapping[c]
+
+    for c in old:
+        resolve(c)
     out = df.copy()
-    out.columns = new
-    mapping = dict(zip(old, new))
+    out.columns = [mapping[c] for c in old]
     renamed = {o: n for o, n in mapping.items() if o != n}
     changes = []
     if renamed:
+        first = next(o for o in old if o in renamed)
         changes.append(Change(stage="shape", kind="fix",
-                              text=f"Gave {len(renamed)} columns simpler names (for example {next(iter(renamed))} became {next(iter(renamed.values()))})."))
-    return out, changes, mapping
+                              text=f"Gave {len(renamed)} columns simpler names (for example {first} became {renamed[first]})."))
+    return out, changes, {c: mapping[c] for c in old}
 
 
 def _filter_mask(s: pd.Series, f: RowFilter) -> pd.Series:

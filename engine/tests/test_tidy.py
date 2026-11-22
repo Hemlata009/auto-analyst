@@ -97,3 +97,12 @@ def test_convert_timezone_accepts_tz_aware_z_strings():
     df = pd.DataFrame({"t": ["2026-10-14T18:45:00Z"]})
     out, _ = convert_timezone(df, ["t"], "UTC", "Asia/Kolkata")
     assert out.loc[0, "t"] == pd.Timestamp("2026-10-15 00:15:00")
+
+
+def test_simple_names_leaves_engine_columns_and_keeps_markers_with_their_column():   # I7
+    cols = ["Order Value", "Review", "_review", "_breaks_s_value", "Order Value_was_blank", "Order Value_unusual",
+            "Exit Date", "Exit Date_status"]
+    out, ch, mapping = simple_names(pd.DataFrame(columns=cols))
+    assert list(out.columns) == ["order_value", "review", "_review", "_breaks_s_value", "order_value_was_blank",
+                                 "order_value_unusual", "exit_date", "exit_date_status"]
+    assert mapping["Exit Date_status"] == "exit_date_status" and mapping["_review"] == "_review"
