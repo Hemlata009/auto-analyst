@@ -149,6 +149,35 @@ Each stage: choices (default in **bold**). Every stage writes to the change log.
 11. **Dashboard and insights:** KPI tiles, key charts, 3–7 key insights in plain
     English, change-log summary, downloads.
 
+## 11. Added after the senior analyst review (2026-11-23)
+
+Full list, reasons and the edge-case test list: `docs/requirements-review.md`. Prototype v2 shows all of these.
+
+**New steps** (order is now): Upload files → Use case → Check columns → Your goal → Clean → Business checks →
+Tidy & format → Explore → Prepare columns → Analyse → (Running) → Dashboard.
+
+1. **Upload:** several files + join (match rate, keep all / only matched); title rows, total rows, empty rows,
+   Excel formulas and Excel day numbers handled; problems listed before any change.
+2. **Use case:** templates (Sales, Marketing funnel, Customers leaving, HR, Finance, Survey, Operations) set
+   defaults and example questions. **Simple / Expert** level: expert-only choices are hidden in Simple mode and
+   use the recommended setting.
+3. **Check columns:** user confirms each column's role (Label, Date, Number, Number to measure, Category,
+   Personal, Ignore); financial year start (default April); week start; personal data (default hide, never sent to AI).
+4. **Goal:** metric definition (total / average / count / rate), time period incl. financial year.
+5. **Clean:** user decides what counts as blank (NA, -, 999, 0); fill by group; mark filled values; merge
+   spelling variants; outlier strictness incl. within category; before/after sample rows.
+6. **Business checks:** suggested rules with counts and actions, plus user-made rules.
+7. **Tidy:** Excel day numbers, Indian number grouping, negatives in brackets, time zone, rows to leave out,
+   calculated columns.
+8. **Explore:** data quality score before/after; "Top 10 + Other" for many categories.
+9. **Analyse:** unusual days, cohorts (do customers come back), 80/20, what-if, minimum group size, period
+   choices, and a "not possible with this data" list with what would unlock it.
+10. **Running:** progress and cancel.
+11. **Dashboard:** filters, confidence + "how we know" on every finding, hide findings, what-if slider,
+    "Before you share this" warnings, ask a follow-up question, data quality KPI, extra downloads
+    (data quality report, Python notebook).
+12. **Everywhere:** Undo, Save progress (resume link, 24 hours), reset a step to recommended.
+
 ## 9. Left to the builder
 
 - Exact chart library (Plotly vs ECharts), styling, component library.
