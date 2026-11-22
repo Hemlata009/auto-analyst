@@ -159,3 +159,11 @@ def test_text_tsv_xlsm_unsupported(tmp_path):
         with pytest.raises(LoadError) as e:
             inspect_file(p)
         assert e.value.code == "unsupported_type"
+
+
+def test_line_breaks_inside_quoted_cells_are_kept(tmp_path):   # I6
+    p = tmp_path / "x.csv"
+    p.write_bytes(b'id,comment,city\r\n1,"line1\nline2",Pune\r\n2,"a\x0cb",Delhi\r\n3,plain,Agra\r\n')
+    df, _ = load_table(p)
+    assert len(df) == 3 and df.loc[0, "comment"] == "line1\nline2" and df.loc[1, "comment"] == "a\x0cb"
+    assert list(df["city"]) == ["Pune", "Delhi", "Agra"]

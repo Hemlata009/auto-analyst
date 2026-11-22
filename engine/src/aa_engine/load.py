@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -120,7 +121,8 @@ def _read_rows(path: Path, kind: str, sheet: str | None, encoding: str | None, d
         except UnicodeDecodeError:
             text = raw.decode(encoding or "utf-8", errors="replace")
             st["replaced"] = text.count("\ufffd")
-        return [list(r) for r in csv.reader(text.splitlines(), delimiter=delimiter or ",")]
+        # newline="" lets the csv module keep line breaks inside quoted cells (str.splitlines would cut them).
+        return [list(r) for r in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter or ",")]
     try:
         if kind == "xlsx":
             from openpyxl import load_workbook
