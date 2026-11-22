@@ -21,3 +21,4 @@
 | 2026-11-23 | Options are per use case and per analysis; ask only when data can't tell, businesses differ, and results change a lot | [use-case testing](discussions/2026-11-23_use-case-testing.md) |
 | 2026-11-23 | 7 use-case packs + problem files in v1 scope; prototype v3 | [use-case testing](discussions/2026-11-23_use-case-testing.md) |
 | 2026-11-23 | Design approved after prototype v3 review (re-test: 292/292 pass); next: implementation plan | [use-case testing](discussions/2026-11-23_use-case-testing.md) |
+| 2026-11-23 | Build split into 6 plans; Plan 1 = engine foundation (10 tasks, test-first) | [build plan](discussions/2026-11-23_build-plan-engine.md) |
