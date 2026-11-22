@@ -1,0 +1,168 @@
+# Auto Analyst: Design Document
+
+Date: 2026-11-23
+Status: Draft, awaiting user approval
+Working name: Auto Analyst (folder `auto-analyst`)
+
+## 1. Intent and why
+
+A web app that does the full job of a data analyst on an uploaded file:
+raw messy file in → cleaned data, analysis, causes, recommendations and a
+dashboard of key insights out.
+
+Why: every analysis follows the same chain of steps, but the *rules* differ
+per use-case (what a duplicate means, how to fill blanks, date format, which
+analyses matter). Existing tools either run a fixed pipeline or are a free-form
+AI chat. Nothing found (see `docs/discussions/2026-11-23_idea-research-and-design.md`)
+covers the whole chain **and** lets the user set the rules at every step.
+
+It is a **real product**, for **anyone**: students, working professionals,
+analysts and non-technical people.
+
+## 2. Goals
+
+1. Accept CSV and Excel files and run the full chain end-to-end.
+2. Every step has a list of choices, and **every choice has a sensible default**,
+   so a non-technical user can click "Next" all the way through.
+3. The user can set choices **up front** or **between steps** (review after each step).
+4. Every choice has a one-sentence plain-English explanation.
+5. Every step reports what it changed ("filled 42 blank ages, removed 7 copies").
+6. The user states their goal either **in a sentence** (AI turns it into settings,
+   user confirms) **or** by picking from lists. Lists always work, even without AI.
+7. Output: an **on-screen dashboard** with key insights, plus **downloads**:
+   cleaned data (CSV/Excel), a PDF report, slides (PPTX), a "what was done" log,
+   and the settings file (so the same run can be repeated).
+
+## 3. Non-goals (version 1)
+
+- User accounts, saved projects, rerunning on next month's file from the UI (later).
+- Data sources other than CSV/XLSX/XLS (databases, Google Sheets, APIs: later).
+- Training and serving predictive models for the user to use (forecasting, scoring apps).
+- Real-time collaboration and sharing links.
+- The simpler Streamlit UI ("Option A"): later, on top of the same engine.
+
+## 4. Anti-goals (failure even if it "works")
+
+- **Silent changes:** any change to the data that is not shown in the change log.
+- **Overclaiming:** presenting root-cause results as proven causes. RCA output is
+  worded as "likely drivers", with the evidence shown.
+- **AI touching data:** the AI only proposes settings and writes summary text.
+  It never edits data or computes numbers.
+- **Jargon walls:** a non-technical user facing options they cannot understand
+  with no default and no explanation.
+- **Non-reproducible results:** the same file + same settings must give the same output.
+
+## 5. Constraints
+
+- Inputs: `.csv`, `.xlsx`, `.xls`. Auto-detect encoding, delimiter and header row.
+  Multi-sheet Excel: user picks a sheet (default: first non-empty sheet).
+- File size limit v1: **100 MB / about 1 million rows** *(my call, adjustable)*.
+- Privacy *(my call)*: the AI gets only column names, types, summary stats and
+  up to 5 sample values per column. It never gets the full data. The AI step can
+  be turned off.
+- Uploaded files and results are deleted automatically after **24 hours** *(my call)*,
+  since there are no accounts in v1.
+
+## 6. Approaches considered
+
+| Option | What | Trade-off |
+|---|---|---|
+| A | One-piece Python app (Streamlit) | Fastest to build; plainer UI, weak for many users and complex step-by-step screens |
+| **B (chosen)** | React/Next.js frontend + Python FastAPI backend + standalone Python analysis engine | Real-product feel, scales, engine reusable; more work up front |
+| C | Everything in the browser (DuckDB-WASM / Pyodide) | Private, no server cost; big files and heavy analysis struggle |
+
+**User's decision:** B first, **engine built first**, then screens. Add A later as
+a second, lighter UI on the same engine. C was dropped because heavy analysis and
+large files matter more than full privacy.
+
+## 7. Architecture (decided: Option B)
+
+1. **Engine** (`engine/`): a pure Python package, no web code.
+   - One module per stage. Each stage has an **options schema** (Pydantic) with
+     defaults and help text, a `run(data, options) -> (data, report)` function,
+     and an audit log entry.
+   - Whole run is described by one **run config** (JSON/YAML) = all stage options.
+     Same config + same file → same result.
+   - Libraries: pandas (or Polars) + DuckDB, scikit-learn imputers, Feature-engine,
+     SciPy/statsmodels, SHAP, Plotly (chart specs).
+2. **Backend** (`backend/`): FastAPI. Upload, start/continue run, get stage report,
+   change options and re-run from a stage, get dashboard, download exports.
+   Long stages run as background jobs with progress updates.
+3. **Frontend** (`frontend/`): Next.js. Upload → goal → step-by-step stepper with an
+   options panel per step → dashboard → downloads. Two modes:
+   - **Quick mode:** run everything with defaults, go straight to the dashboard.
+   - **Guided mode:** pause after each step to review and change choices.
+4. **AI layer** *(my call: Claude, provider kept swappable)*: turns the goal sentence
+   into a run config (validated against the dataset's columns before it is shown),
+   and writes plain-English insight text from computed results.
+5. **Exports:** cleaned CSV/XLSX, PDF report (WeasyPrint), PPTX (python-pptx),
+   change log, run config.
+
+## 8. Pipeline stages, choices and defaults
+
+Each stage: choices (default in **bold**). Every stage writes to the change log.
+
+0. **Load:** encoding (**auto**), delimiter (**auto**), header row (**auto**),
+   sheet (**first non-empty**).
+1. **Profile** (no changes, just facts): column types, % missing, duplicates count,
+   outliers count, unique counts, likely ID / date / category / number columns.
+2. **Goal:** sentence → AI-proposed settings → user confirms; or lists: target
+   column, question type (**describe** / why did it change / funnel / compare groups).
+   If no goal is given: **describe** only.
+3. **Cleaning**
+   - Duplicates: what counts as a copy (**exact same row** / same values in chosen
+     columns); keep (**first** / last / none); action (**remove** / flag only).
+   - Missing values, per column, with overall defaults:
+     numbers (**median** / mean / mode / constant / KNN / iterative / drop rows),
+     categories (**most frequent** / "Unknown" / drop rows),
+     dates (**leave blank** / forward fill / drop rows);
+     drop a column if missing above (**60%**).
+   - Outliers: detection (**IQR** / z-score / none); action (**flag only** / cap / remove).
+   - Text: trim spaces (**on**), consistent case (**off**), merge near-duplicate
+     category spellings (**suggest, user confirms**).
+   - Type fixes: numbers stored as text, currency/percent symbols (**auto-fix**).
+4. **Wrangling**
+   - Date-time: parsing (**auto-detect**, with day-first/month-first choice when
+     ambiguous; default from the data, else **day-first**), output format
+     (**YYYY-MM-DD** / DD-MM-YYYY / MM/DD/YYYY / custom), time zone (**none**).
+   - Rename columns (**clean names**: lowercase, underscores), split/merge columns,
+     standardise units/categories (user-defined mappings).
+5. **EDA:** summary stats, distributions, correlations, breakdowns by key category
+   and over time. Choices: which columns (**all usable**), chart count (**top 12**).
+6. **Feature engineering and selection**
+   - Engineering: date parts (**on** for date columns), ratios/differences
+     (**off**, user picks pairs), binning (**off**), encoding (**auto by type**),
+     scaling (**off**).
+   - Selection: (**auto**: drop constant, near-duplicate and ID-like columns, rank the
+     rest by relevance to the target) / user picks manually.
+7. **Descriptive analysis:** KPIs, trends over time, top/bottom segments.
+8. **Root-cause analysis (RCA)** (needs a target metric): change between two periods
+   or groups split by segment contribution, plus driver ranking (tree model + SHAP).
+   Periods (**latest vs previous period**). Worded as likely drivers.
+9. **Funnel analysis** (needs stage data): either stage columns (one per step) or
+   event log (user + event + time). The user maps columns; the app suggests a mapping.
+   If the data has no stage structure: **skipped, with a one-line reason**.
+10. **Prescriptive analysis:** rule-based recommendations from RCA/funnel/descriptive
+    findings ("biggest drop is at step X for segment Y → focus there"), phrased in
+    plain English by AI (or templates if AI is off). Each recommendation links to
+    its evidence.
+11. **Dashboard and insights:** KPI tiles, key charts, 3–7 key insights in plain
+    English, change-log summary, downloads.
+
+## 9. Left to the builder
+
+- Exact chart library (Plotly vs ECharts), styling, component library.
+- Job queue choice (FastAPI background tasks vs Celery/RQ) and file storage.
+- Hosting/deployment (decided later, before launch).
+- Exact numeric thresholds beyond the defaults stated above.
+- Test datasets (should include messy real-world CSV/Excel samples).
+
+## 10. Build order
+
+1. Engine: load → profile → cleaning → wrangling, with options, audit log and tests.
+2. Engine: EDA → features → descriptive → RCA → funnel → prescriptive → dashboard data.
+3. Exports.
+4. Backend API.
+5. Frontend (quick mode, then guided mode).
+6. AI goal step and insight text.
+7. Later: Streamlit UI (Option A), accounts, more data sources.

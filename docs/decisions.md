@@ -1,0 +1,12 @@
+# Decisions log
+
+| Date | Decision | Discussion |
+|---|---|---|
+| 2026-11-23 | Build an end-to-end "robot analyst" app; full chain + user-set rules is the gap vs existing tools | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Audience: anyone, including non-technical users | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Every step has choices, every choice has a default | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Inputs v1: CSV and Excel only | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | It is a real product | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Goal step: typed sentence (AI) + lists fallback | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Output: on-screen dashboard + downloads; accounts later | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
+| 2026-11-23 | Build approach B (Next.js + FastAPI + Python engine), engine first; add Streamlit UI later | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
