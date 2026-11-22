@@ -43,3 +43,15 @@ def test_only_person_name_headers_are_personal():
         assert _role(vals, h) == "personal"
     for h in ["company_name", "product_name", "store_name", "city_name", "brand_name"]:
         assert _role(vals, h) != "personal"
+
+
+def test_numeric_headers_ending_in_label_letters_stay_number():
+    vals = [str(10.5 + i * 3.25) for i in range(20)]
+    for h in ["amount_paid", "paid", "valid"]:
+        assert _role(vals, h) == "number"
+
+
+def test_label_headers_variants():
+    vals = [str(100001 + i * 7) for i in range(20)]
+    for h in ["orderid", "pincode", "postcode", "order_id", "zip_code"]:
+        assert _role(vals, h) == "label"

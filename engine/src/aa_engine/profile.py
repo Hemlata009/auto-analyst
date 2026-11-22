@@ -20,7 +20,9 @@ _PERSON_NAME_HEADER = re.compile(
     r"candidate name|respondent name)")
 _SENSITIVE_HEADER = re.compile(
     r"(?<![a-z0-9])(gender|sex|religion|caste|marital|date of birth|dob|age band|disability)(?![a-z0-9])")
-_LABEL_HEADER = re.compile(r"(id|no|number|code)$")
+_LABEL_HEADER = re.compile(
+    r"((^|[_\s-])(id|no|number|code)$)|"
+    r"((order|user|cust|customer|emp|employee|txn|invoice|ticket|pin|zip|post|product|sku|item|account)(id|no|code)$)")
 _PLAIN_NUMBER = re.compile(r"^[-+]?\d+(\.\d+)?$")
 _SERIAL = re.compile(r"^\d{5}$")
 _LEADING_ZERO = re.compile(r"^0\d+$")
