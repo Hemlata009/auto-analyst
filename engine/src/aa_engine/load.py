@@ -16,7 +16,7 @@ from .types import Change
 MAX_BYTES = 100 * 1024 * 1024
 _SNIFF_BYTES = 64 * 1024
 _JUNK = re.compile(r"^\s*(?:(?:grand total|sub-?total|total)\b|notes?:|data as of\b)", re.I)
-_SUFFIX = {".csv": "csv", ".txt": "csv", ".tsv": "csv", ".xlsx": "xlsx", ".xlsm": "xlsx", ".xls": "xls"}
+_SUFFIX = {".csv": "csv", ".xlsx": "xlsx", ".xls": "xls"}
 
 
 @dataclass
@@ -44,25 +44,32 @@ def _kind(path: Path) -> str:
 
 def _check_password(path: Path) -> None:
     import msoffcrypto
+    from msoffcrypto.exceptions import FileFormatError
     try:
         with open(path, "rb") as f:
             locked = msoffcrypto.OfficeFile(f).is_encrypted()
+    except FileFormatError:
+        return   # not an encrypted container (e.g. a plain .xls); the reader decides if it is damaged
     except Exception:
         raise LoadError("corrupt", "We could not open this Excel file. It may be damaged. Please re-save it from Excel and upload again.")
     if locked:
         raise LoadError("password_protected", "This file is password-protected. Please remove the password in Excel (File > Info > Protect Workbook) and upload it again.")
 
 
-def _text(v) -> str:
+def _text(v, st: dict | None = None) -> str:
+    st = st if st is not None else {}
     if v is None:
         return ""
     if isinstance(v, datetime):
+        st["dates"] = st.get("dates", 0) + 1
         return v.isoformat(sep=" ") if (v.hour or v.minute or v.second) else v.date().isoformat()
     if isinstance(v, date):
+        st["dates"] = st.get("dates", 0) + 1
         return v.isoformat()
     if isinstance(v, time):
         return v.isoformat()
     if isinstance(v, float) and v.is_integer():
+        st["ints"] = st.get("ints", 0) + 1
         return str(int(v))
     return str(v)
 
@@ -103,9 +110,16 @@ def _sheet_names(path: Path, kind: str) -> list[str]:
         raise LoadError("corrupt", "We could not open this Excel file. It may be damaged. Please re-save it from Excel and upload again.")
 
 
-def _read_rows(path: Path, kind: str, sheet: str | None, encoding: str | None, delimiter: str | None) -> list[list[str]]:
+def _read_rows(path: Path, kind: str, sheet: str | None, encoding: str | None, delimiter: str | None,
+               st: dict | None = None) -> list[list[str]]:
+    st = st if st is not None else {}
     if kind == "csv":
-        text = path.read_bytes().decode(encoding or "utf-8", errors="replace")
+        raw = path.read_bytes()
+        try:
+            text = raw.decode(encoding or "utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode(encoding or "utf-8", errors="replace")
+            st["replaced"] = text.count("\ufffd")
         return [list(r) for r in csv.reader(text.splitlines(), delimiter=delimiter or ",")]
     try:
         if kind == "xlsx":
@@ -113,7 +127,8 @@ def _read_rows(path: Path, kind: str, sheet: str | None, encoding: str | None, d
             wb = load_workbook(path, read_only=True, data_only=True)
             try:
                 ws = wb[sheet] if sheet else wb.worksheets[0]
-                return [[_text(c) for c in row] for row in ws.iter_rows(values_only=True)]
+                ws.reset_dimensions()
+                return [[_text(c, st) for c in row] for row in ws.iter_rows(values_only=True)]
             finally:
                 wb.close()
         import xlrd
@@ -125,11 +140,11 @@ def _read_rows(path: Path, kind: str, sheet: str | None, encoding: str | None, d
             for c in range(ws.ncols):
                 cell = ws.cell(r, c)
                 if cell.ctype == xlrd.XL_CELL_DATE:
-                    row.append(_text(xlrd.xldate.xldate_as_datetime(cell.value, wb.datemode)))
+                    row.append(_text(xlrd.xldate.xldate_as_datetime(cell.value, wb.datemode), st))
                 elif cell.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
                     row.append("")
                 else:
-                    row.append(_text(cell.value))
+                    row.append(_text(cell.value, st))
             rows.append(row)
         return rows
     except Exception:
@@ -150,22 +165,37 @@ def _is_number(s: str) -> bool:
         return False
 
 
+def _is_year(s: str) -> bool:
+    return s.strip().isdigit() and 1900 <= int(s) <= 2100
+
+
 def _is_junk(row: list[str]) -> bool:
+    """Empty row, or a total/notes row: first cell matches and everything else is empty or a number."""
     cells = _nonempty(row)
-    return not cells or bool(_JUNK.match(cells[0]))
+    if not cells:
+        return True
+    return bool(_JUNK.match(cells[0])) and all(_is_number(c) for c in cells[1:])
+
+
+def _header_cell_ok(c: str) -> bool:
+    return len(c) <= 60 and (not _is_number(c) or _is_year(c))
 
 
 def _find_header(rows: list[list[str]]) -> int:
     window = rows[:50]
-    widest = max((len(_nonempty(r)) for r in window), default=0)
+    widest = max((len(_nonempty(r)) for r in window if not _is_junk(r)), default=0)
+
+    def has_data_after(i: int) -> bool:
+        return any(not _is_junk(x) for x in rows[i + 1:])
+
     for i, r in enumerate(window):
         cells = _nonempty(r)
         if not cells or _is_junk(r) or len(cells) < 0.6 * widest:
             continue
-        texty = sum(1 for c in cells if not _is_number(c) and len(c) <= 60)
-        if texty < 0.8 * len(cells):
-            continue
-        if any(not _is_junk(x) for x in rows[i + 1:]):
+        if sum(1 for c in cells if _header_cell_ok(c)) >= 0.8 * len(cells) and has_data_after(i):
+            return i
+    for i, r in enumerate(window):   # fallback: first row of maximal width
+        if widest and not _is_junk(r) and len(_nonempty(r)) == widest and has_data_after(i):
             return i
     raise LoadError("no_rows", "We found column names but no data rows underneath them. Please check the file has data and upload again.")
 
@@ -203,47 +233,83 @@ def inspect_file(path: Path, sheet: str | None = None) -> FileInfo:
 def _clean_headers(header: list[str]) -> tuple[list[str], list[Change]]:
     out: list[str] = []
     changes: list[Change] = []
-    seen: dict[str, int] = {}
+    used: set[str] = set()
+    trimmed = 0
     for n, raw in enumerate(header, start=1):
         name = raw.strip()
+        if name != raw:
+            trimmed += 1
         if not name:
-            name = f"column_{n}"
-            changes.append(Change(stage="upload", kind="fix", text=f"Column {n} had no name, so we called it '{name}'.", column=name))
-        elif name in seen:
-            seen[name] += 1
-            new = f"{name}_{seen[name]}"
-            changes.append(Change(stage="upload", kind="fix", text=f"The name '{name}' was used twice, so the second one is now '{new}'.", column=new))
+            new = f"column_{n}"
+            k = 2
+            while new in used:
+                new = f"column_{n}_{k}"
+                k += 1
+            changes.append(Change(stage="upload", kind="fix", text=f"Column {n} had no name, so we called it '{new}'.", column=new))
             name = new
-        else:
-            seen[name] = 1
+        elif name in used:
+            k = 2
+            while f"{name}_{k}" in used:
+                k += 1
+            new = f"{name}_{k}"
+            changes.append(Change(stage="upload", kind="fix", text=f"The name '{name}' was used twice, so the later one is now '{new}'.", column=new))
+            name = new
+        used.add(name)
         out.append(name)
+    if trimmed:
+        changes.append(Change(stage="upload", kind="fix", text=f"Removed extra spaces around {trimmed} column name(s)."))
     return out, changes
+
+
+def _describe_dropped(rows: list[list[str]], idx: list[int]) -> str:
+    shown = []
+    for i in idx[:5]:
+        cells = _nonempty(rows[i])
+        shown.append(f"row {i + 1} ({cells[0][:30]!r})" if cells else f"row {i + 1} (empty)")
+    more = f" and {len(idx) - 5} more" if len(idx) > 5 else ""
+    return ", ".join(shown) + more
 
 
 def load_table(path: Path, sheet: str | None = None, header_row: int | None = None,
                drop_junk: bool = True) -> tuple[pd.DataFrame, list[Change]]:
     path = Path(path)
     info = inspect_file(path, sheet)
-    rows = _read_rows(path, info.kind, info.sheet, info.encoding, info.delimiter)
+    st: dict = {}
+    rows = _read_rows(path, info.kind, info.sheet, info.encoding, info.delimiter, st)
     h = info.header_row if header_row is None else header_row
     changes: list[Change] = []
     if h > 0:
         changes.append(Change(stage="upload", kind="fix", text=f"Skipped {h} title line(s) above the column names."))
-    body = rows[h + 1:]
+    if st.get("replaced"):
+        changes.append(Change(stage="upload", kind="flag",
+                              text=f"{st['replaced']} unreadable character(s) in the file were replaced with a placeholder mark."))
+    if st.get("dates"):
+        changes.append(Change(stage="upload", kind="fix",
+                              text=f"Read {st['dates']:,} Excel date cell(s) as dates and wrote them as YYYY-MM-DD text."))
+    if st.get("ints"):
+        changes.append(Change(stage="upload", kind="fix",
+                              text=f"Wrote {st['ints']:,} whole-number Excel cell(s) without a trailing .0."))
+    body_idx = list(range(h + 1, len(rows)))
     if drop_junk:
-        keep = [r for r in body if not _is_junk(r)]
-        dropped = len(body) - len(keep)
-        if dropped:
-            changes.append(Change(stage="upload", kind="drop", rows_removed=dropped,
-                                  text=f"Removed {dropped} empty or total/notes row(s) that are not real data."))
-        body = keep
+        gone = [i for i in body_idx if _is_junk(rows[i])]
+        if gone:
+            changes.append(Change(stage="upload", kind="drop", rows_removed=len(gone),
+                                  text=f"Removed {len(gone)} empty or total/notes row(s) that are not real data: {_describe_dropped(rows, gone)}."))
+        gone_set = set(gone)
+        body_idx = [i for i in body_idx if i not in gone_set]
+    body = [rows[i] for i in body_idx]
     width = max([len(rows[h])] + [len(r) for r in body if _nonempty(r)])
+    if width > len(rows[h]):
+        changes.append(Change(stage="upload", kind="fix",
+                              text=f"Some rows had extra cells beyond the column names, so {width - len(rows[h])} unnamed column(s) were added."))
+    short = sum(1 for r in body if len(r) < width and _nonempty(r))
+    if short:
+        changes.append(Change(stage="upload", kind="fix", text=f"{short} row(s) were short of cells, so empty cells were padded in."))
     header = list(rows[h]) + [""] * (width - len(rows[h]))
     names, ch = _clean_headers(header)
     changes += ch
     data = [(r + [""] * width)[:width] for r in body]
-    df = pd.DataFrame(data, columns=names, dtype=str)
-    return df, changes
+    return pd.DataFrame(data, columns=names, dtype=str), changes
 
 
 # ---------- joining ----------
@@ -267,8 +333,14 @@ def join_tables(left: pd.DataFrame, right: pd.DataFrame, on: list[str],
     merged = lk.merge(rk.drop(columns=on), on="__k", how=how, suffixes=("", "_right"))
     out = merged.drop(columns="__k").reset_index(drop=True)
     stats = {"match_rate": match_rate, "unmatched": unmatched, "rows_multiplied": multiplied}
+    rraw = set(zip(*[right[c].astype(str) for c in on]))
+    lraw = list(zip(*[left[c].astype(str) for c in on]))
+    tidied = int(sum(1 for r, m in zip(lraw, per_left > 0) if m and r not in rraw))
     changes = [Change(stage="upload", kind="find",
                       text=f"{match_rate:.0%} of the rows in the first file found a match in the second file.")]
+    if tidied:
+        changes.append(Change(stage="upload", kind="flag",
+                              text=f"{tidied} row(s) matched only after the keys were normalised (extra spaces, capitals and leading zeros ignored, so '001' matches '1')."))
     if multiplied > 0:
         changes.append(Change(stage="upload", kind="flag",
                               text=f"Some keys appear more than once in the second file, so {multiplied} rows were repeated."))
