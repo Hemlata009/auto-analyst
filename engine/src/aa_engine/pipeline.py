@@ -1,5 +1,8 @@
 """Pipeline: load -> clean -> rules -> shape (hiding personal columns is the last step, logged under "columns"), driven only by a RunConfig and today's date.
 
+Inside clean the order is: blank tokens, extra spaces, leave-out rows (logged under "shape"),
+saved spelling merges, blank-means-something, copies, fills, empty columns, unusual values.
+
 Same files + same settings + same `today` always give the same table and the same change log.
 A choice that points at a column the file does not have is skipped and listed in `RunResult.skipped`
 (a settings file saved last month must never crash on this month's file).
@@ -141,6 +144,14 @@ class _Run:
             df, c = clean.apply_blank_tokens(df, tokens)
             self.log("clean", c)
 
+        # Order matters: tidy spaces first so "Pune " and "Pune" are one value for copies, fills and
+        # spelling; then leave out test/staff/spam rows so they never feed medians, limits or copies.
+        if ch.get("trim") == "trim":
+            df, c = clean.trim_text(df)
+            self.log("clean", c)
+        df = self.exclusions(df)
+        df = self.spelling(df)
+
         active: list[str] = []
         for key in ch:
             if key.startswith("blankmeans:"):
@@ -197,8 +208,6 @@ class _Run:
                                        lambda d: clean.fill_categories(d, col, val),  # type: ignore[arg-type]
                                        df, "clean").reset_index(drop=True)
 
-        df = self.spelling(df)
-
         if ch.get("empty") == "drop":
             keep = active + [c for c in df.columns if any(re.search(p, c.lower()) for p in pack.keep_mostly_empty)]
             df, c = clean.drop_mostly_empty(df, 0.6, keep)
@@ -213,11 +222,24 @@ class _Run:
                     df = self.try_step("Unusual values", col,
                                        lambda d: clean.handle_outliers(d, col, val, k, og),  # type: ignore[arg-type]
                                        df, "clean").reset_index(drop=True)
-
-        if ch.get("trim") == "trim":
-            df, c = clean.trim_text(df)
-            self.log("clean", c)
         return df
+
+    def exclusions(self, df: pd.DataFrame) -> pd.DataFrame:
+        """"Leave out these rows". The choice is shown (and logged) under "shape", but it runs at the
+        start of cleaning on the raw text, so left-out rows never shape fills, limits or copies.
+        stale_stages therefore treats a change here as making "clean" stale (_RUNS_IN)."""
+        ch = self.ch
+        if "exclude" in ch:
+            chosen = set(_as_list(ch["exclude"]))
+            filters: list[RowFilter] = [f for f in self.cfg.exclude if f.key in chosen]
+        else:
+            filters = list(self.cfg.exclude)
+        for f in filters:
+            if not self.has(df, f"Leave out: {f.label}", f.column):
+                continue
+            df, c = tidy.exclude_rows(df, [f])
+            self.log("shape", c)
+        return df.reset_index(drop=True)
 
     def spelling(self, df: pd.DataFrame) -> pd.DataFrame:
         """Apply only the merges saved in the settings (never worked out again here)."""
@@ -281,17 +303,6 @@ class _Run:
             else:
                 self.skipped.append("Skipped 'Show times in India time': no time column found")
 
-        if "exclude" in ch:
-            chosen = set(_as_list(ch["exclude"]))
-            filters: list[RowFilter] = [f for f in self.cfg.exclude if f.key in chosen]
-        else:
-            filters = list(self.cfg.exclude)
-        for f in filters:
-            if not self.has(df, f"Leave out: {f.label}", f.column):
-                continue
-            df, c = tidy.exclude_rows(df, [f])
-            self.log("shape", c)
-
         wanted = [dict(x) for x in self.cfg.calculated]
         pick = ch.get("calc")
         if pick and pick != "none" and not any(x.get("name") == pick for x in wanted):
@@ -331,13 +342,18 @@ _KEY_STAGE: dict[str, StageId] = {
     "blanks": "clean", "dashzero": "clean", "dup": "clean", "dupKeep": "clean", "blankmeans": "clean",
     "num": "clean", "numGroup": "clean", "mark": "clean", "cat": "clean", "spell": "clean", "trim": "clean",
     "empty": "clean", "out": "clean", "outHow": "clean", "rule": "rules",
-    "dateRead": "shape", "numtext": "shape", "names": "shape", "tz": "shape", "exclude": "shape", "calc": "shape",
+    "dateRead": "shape", "numtext": "shape", "names": "shape", "tz": "shape", "exclude": "clean", "calc": "shape",
 }
+
+
+# Choices shown under one stage but run earlier: a change makes the earlier stage stale.
+_RUNS_IN: dict[str, StageId] = {"exclude": "clean"}
 
 
 def stale_stages(old: RunConfig, new: RunConfig, groups: list[OptionGroup]) -> set[StageId]:
     """The first stage whose settings differ, plus every later stage."""
     stage_of = {g.key: g.stage for g in groups}
+    stage_of.update(_RUNS_IN)
     hit: set[StageId] = set()
     if old.pack != new.pack or old.sheet != new.sheet or old.header_row != new.header_row:
         hit.add("upload")
@@ -345,7 +361,9 @@ def stale_stages(old: RunConfig, new: RunConfig, groups: list[OptionGroup]) -> s
         hit.add("columns")
     if old.rules != new.rules:
         hit.add("rules")
-    if old.exclude != new.exclude or old.calculated != new.calculated:
+    if old.exclude != new.exclude:
+        hit.add(_RUNS_IN["exclude"])
+    if old.calculated != new.calculated:
         hit.add("shape")
     if old.spelling != new.spelling:
         hit.add("clean")

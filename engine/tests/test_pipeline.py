@@ -80,7 +80,7 @@ def test_stale_stages(samples):
     assert stale_stages(old, new, groups) == {"columns", "clean", "rules", "shape"}
     new = old.model_copy(deep=True)
     new.exclude = []
-    assert stale_stages(old, new, groups) == {"shape"}
+    assert stale_stages(old, new, groups) == {"clean", "rules", "shape"}   # exclusions run before cleaning (I2)
 
 
 def test_skipped_choices_do_not_crash_pipeline(tmp_path):
@@ -145,3 +145,33 @@ def test_text_columns_are_never_filled_even_if_settings_ask(tmp_path):   # I1
     cfg.choices["cat:remark"] = "frequent"
     r = run_pipeline([p], cfg, TODAY)
     assert any("Did not fill remark" in s for s in r.skipped) and (r.df["remark"] == "").sum() == 1
+
+
+def test_extra_spaces_are_tidied_before_copies_fills_and_spelling(tmp_path):   # I2
+    p = tmp_path / "x.csv"
+    p.write_text("id,city\n1,Pune\n1,Pune \n2, Pune\n3,Delhi\n4,Delhi\n5,\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.choices.update({"trim": "trim", "dup": "exact", "cat:city": "frequent"})
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.rows_out == 5 and list(r.df["city"]) == ["Pune", "Pune", "Delhi", "Delhi", "Delhi"]
+
+
+def test_exclusions_run_before_fills_so_test_rows_do_not_shape_medians(tmp_path):   # I2
+    from aa_engine.types import RowFilter
+    p = tmp_path / "x.csv"
+    p.write_text("order_id,qty\nTEST1,1000\nTEST2,1000\nTEST3,1000\nA1,1\nA2,2\nA3,3\nA4,\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.exclude = [RowFilter(key="t", label="Test orders", column="order_id", op="startswith", value="TEST")]
+    cfg.choices.update({"num:qty": "median", "exclude": ["t"]})
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.rows_out == 4 and r.df["qty"].tolist() == [1.0, 2.0, 3.0, 2.0]
+    assert any("Test orders" in c.text for c in r.changes["shape"])
+
+
+def test_exclusion_changes_make_cleaning_stale(samples):   # I2: exclusions run before cleaning
+    prof = profile_table(load_table(samples["sales"])[0]); pack = load_pack("sales")
+    old = default_config(prof, pack); new = old.model_copy(deep=True)
+    new.choices["exclude"] = []
+    assert stale_stages(old, new, build_options(prof, pack)) == {"clean", "rules", "shape"}
