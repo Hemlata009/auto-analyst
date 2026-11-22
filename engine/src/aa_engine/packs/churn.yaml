@@ -10,3 +10,5 @@ exclude_suggestions:
 rule_suggestions:
   - {key: c_after, label: "cancel_date after signup_date", column: cancel_date, op: after_column, other_column: signup_date, action: mark}
   - {key: c_fee, label: "Monthly fee must be above 0", column: monthly_fee, op: gt, value: 0, action: mark}
+calc_suggestions:
+  - {name: tenure_days, left: signup_date, op: days_between, right: cancel_date, label: "tenure_days = days from signup to cancel", recommended: true}

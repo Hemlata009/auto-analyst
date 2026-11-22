@@ -9,3 +9,5 @@ rule_suggestions:
   - {key: h_after, label: "exit_date after join_date", column: exit_date, op: after_column, other_column: join_date, action: mark}
   - {key: h_salary, label: "Salary must be above 0", column: salary, op: gt, value: 0, action: mark}
   - {key: h_dob, label: "Date of birth not in the future", column: date_of_birth, op: not_future, action: remove}
+calc_suggestions:
+  - {name: tenure_days, left: join_date, op: days_between, right: exit_date, label: "tenure_days = days from joining to leaving", recommended: true}

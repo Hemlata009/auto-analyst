@@ -44,8 +44,11 @@ def _usable_rules(pack: Pack, cols) -> list[RuleSpec]:
 
 def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
                   info: FileInfo | None = None) -> list[OptionGroup]:
-    """Only groups whose trigger exists in the data. `df` (spelling, extra spaces) and `info`
-    (title row, junk rows) are optional extra evidence; without them those groups are left out."""
+    """Only groups whose trigger exists in the data.
+
+    `df` (spelling, extra spaces) and `info` (sheets, title row, junk rows) are optional extra
+    evidence that Task 9's pipeline passes in. Without them the profile-only groups still build and
+    the groups that need raw evidence simply do not appear."""
     g: list[OptionGroup] = []
     cols = profile.columns
     names = list(cols)
@@ -54,6 +57,10 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
         g.append(OptionGroup(key=key, stage=stage, label=label, choices=choices, **kw))
 
     # ---- upload
+    if info is not None and len(info.sheets) > 1:
+        add("sheet", "upload", "Which sheet?", [
+            _c(s, s, "The first sheet with data." if i == 0 else "Another sheet in the file.", i == 0)
+            for i, s in enumerate(info.sheets)], detail=f"{len(info.sheets)} sheets")
     if info is not None and info.title_rows > 0:
         add("header", "upload", "Where are the column names?", [
             _c("auto", "Find them for me", f"The top {info.title_rows} row(s) look like a title. The names are in row {info.header_row + 1}.", True),
@@ -242,11 +249,17 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
         add("exclude", "shape", "Leave out these rows",
             [*[_c(f.key, f.label, rec=True) for f in ex], _c("none", "Nothing else")],
             multi=True, detail="Rows that are not real business activity.")
+    calcs = [s for s in pack.calc_suggestions if s["left"] in cols and s["right"] in cols]
+    if calcs:
+        add("calc", "shape", "Add a calculated column", [
+            _c("none", "None", "No extra columns.", not any(s.get("recommended") for s in calcs)),
+            *[_c(s["name"], s["label"], rec=bool(s.get("recommended"))) for s in calcs]])
     return g
 
 
 def default_config(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
                    info: FileInfo | None = None) -> RunConfig:
+    """Recommended settings. `df` and `info` are passed by Task 9, as for build_options."""
     cols = profile.columns
     choices = {g.key: recommended_value(g) for g in build_options(profile, pack, df, info)
                if not g.key.startswith("rule:")}

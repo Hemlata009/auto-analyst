@@ -57,3 +57,20 @@ def test_every_pack_builds_and_configs_validate(samples, pid):
     groups = build_options(prof, load_pack(pid)); cfg = default_config(prof, load_pack(pid))
     assert len({g.key for g in groups}) == len(groups)
     assert cfg.pack == pid and cfg.roles and all(r.column in df.columns for r in cfg.rules)
+
+
+def test_calc_group_and_sheet(samples):
+    df, _ = load_table(samples["sales"]); g = {g.key: g for g in build_options(profile_table(df), load_pack("sales"))}
+    assert [c.value for c in g["calc"].choices] == ["none", "unit_price"] and recommended_value(g["calc"]) == "unit_price"
+    df, _ = load_table(samples["ops"]); g = {g.key: g for g in build_options(profile_table(df), load_pack("ops"))}
+    assert "days_to_resolve" in [c.value for c in g["calc"].choices]
+    df, _ = load_table(samples["survey"]); assert "calc" not in {g.key for g in build_options(profile_table(df), load_pack("survey"))}
+    from aa_engine.load import FileInfo
+    info = inspect_file(samples["sales"]); info.sheets = ["Data", "Other"]
+    s = next(g for g in build_options(profile_table(df), load_pack("survey"), None, info) if g.key == "sheet")
+    assert [c.value for c in s.choices] == ["Data", "Other"] and recommended_value(s) == "Data"
+
+
+def test_marketing_key_dup_offered(samples):
+    df, _ = load_table(samples["marketing"]); g = {g.key: g for g in build_options(profile_table(df), load_pack("marketing"))}
+    assert [c.value for c in g["dup"].choices] == ["exact", "key", "keep"] and recommended_value(g["dup"]) == "key"

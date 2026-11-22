@@ -13,3 +13,5 @@ exclude_suggestions:
 rule_suggestions:
   - {key: o_after, label: "resolved_at after opened_at", column: resolved_at, op: after_column, other_column: opened_at, action: mark}
   - {key: o_csat, label: "csat between 1 and 5", column: csat, op: between, value: 1, value2: 5, action: blank}
+calc_suggestions:
+  - {name: days_to_resolve, left: opened_at, op: days_between, right: resolved_at, label: "days_to_resolve = days from opened to resolved", recommended: true}

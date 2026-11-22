@@ -11,3 +11,5 @@ rule_suggestions:
   - {key: s_value, label: "Order value must be above 0", column: order_value, op: gt, value: 0, action: mark}
   - {key: s_qty, label: "Quantity must be above 0", column: quantity, op: gt, value: 0, action: blank}
   - {key: s_future, label: "No orders dated in the future", column: order_date, op: not_future, action: remove}
+calc_suggestions:
+  - {name: unit_price, left: order_value, op: div, right: quantity, label: "unit_price = order_value / quantity", recommended: true}

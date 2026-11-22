@@ -30,6 +30,7 @@ class Pack(BaseModel):
     fill_lookup: dict[str, str] = {}
     exclude_suggestions: list[RowFilter] = []
     rule_suggestions: list[RuleSpec] = []
+    calc_suggestions: list[dict] = []  # name, left, op (add|sub|mul|div|days_between), right, label, recommended
     dash_means_zero: bool = False
     timezone_from: str | None = None
 

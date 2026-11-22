@@ -3,7 +3,7 @@ name: Marketing funnel / website events
 short: Marketing
 detect_columns: ["^user_?id$", "^event_?(id|name)$", "timestamp", "^(utm_)?source$", "^(utm_)?campaign$"]
 blank_tokens: {"(not set)": true, "(direct)": false, "-": true}
-duplicate_key: ["^user_?id$", "^event_?name$"]
+duplicate_key: ["^user_?id$", "^(timestamp(_utc)?|event_?name)$"]
 duplicate_default: key
 timezone_from: UTC
 exclude_suggestions:
