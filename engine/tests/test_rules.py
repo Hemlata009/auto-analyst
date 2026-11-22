@@ -63,3 +63,21 @@ def test_blank_action_and_ignore():
 def test_missing_column_raises():
     with pytest.raises(ValueError, match="column v is not in the data"):
         evaluate_rule(pd.DataFrame({"a": ["1"]}), mk("gt", value=0), TODAY)
+
+
+def test_unreadable_numbers_not_breaks_but_reported():
+    df = pd.DataFrame({"v": ["abc", "x1", "50", ""]})
+    out, ch = apply_rules(df, [mk("between", value=10, value2=100)], TODAY)
+    assert out["_breaks_r"].tolist() == [False] * 4
+    assert len(ch) == 1 and "2 values could not be read as numbers and were not checked." in ch[0].text
+
+
+def test_unreadable_dates_reported():
+    df = pd.DataFrame({"v": ["junk", "2026-01-01"]})
+    _, ch = apply_rules(df, [mk("not_future")], TODAY)
+    assert "1 value could not be read as dates and was not checked." in ch[0].text
+
+
+def test_not_future_compares_calendar_days():
+    df = pd.DataFrame({"v": ["2026-10-20 15:00", "2026-10-21 00:00"]})
+    assert evaluate_rule(df, mk("not_future"), TODAY).tolist() == [False, True]
