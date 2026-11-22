@@ -1,7 +1,7 @@
 # Auto Analyst: Design Document
 
 Date: 2026-11-23
-Status: Complete draft, awaiting user approval (all open questions answered 2026-11-23)
+Status: Approved by user 2026-11-23 (after prototype v3 review)
 Working name: Auto Analyst (folder `auto-analyst`)
 
 ## 1. Intent and why
