@@ -6,7 +6,9 @@
 
 **Architecture:** Pure Python package `aa_engine` (no web code). Each stage is a module of small functions that take a DataFrame plus explicit options and return `(DataFrame, list[Change])`. A `RunConfig` (the settings file) holds every choice; `run_pipeline` applies stages in a fixed order, so the same files + same config always give the same output. Packs are YAML data that change defaults and suggestions, never code paths.
 
-**Tech Stack:** Python ≥ 3.11 (dev machine: 3.14), pandas ≥ 2.2 (dev: 3.0.3), openpyxl, xlrd, msoffcrypto-tool, charset-normalizer, scikit-learn (KNN fill), rapidfuzz (spelling groups), pydantic v2, PyYAML, pytest.
+**Tech Stack:** Python ≥ 3.11 (dev machine: 3.14), pandas ≥ 2.2 (dev: 3.0.3), openpyxl, xlrd, msoffcrypto-tool, charset-normalizer, clevercsv (delimiter detection), price-parser (currency/number text), pyjanitor (`clean_names`), pandera (business checks), scikit-learn (KNN fill), rapidfuzz (spelling groups), pydantic v2, PyYAML, pytest. Each task adds the dependencies it uses to `pyproject.toml`.
+
+**Library-first rule (user, 2026-11-23):** use an existing library for any requirement one handles; write our own code only for the gap the library leaves, and say so in a comment. Checked on Python 3.14: price-parser parses `₹1,25,000`, `₹12,50,000 p.a.`, `12,5` correctly but drops the sign of `(1,200)`/`-1,200` and guesses decimal style per cell; pyjanitor `clean_names` does not de-duplicate collisions.
 
 **Spec:** `docs/superpowers/specs/2026-11-23-auto-analyst-design.md` (sections 5, 8, 8.1, 8.3, 8.5, 8.6, 8.7) plus `docs/use-case-option-matrix.md` and `docs/requirements-review.md` (edge-case table).
 
@@ -135,7 +137,7 @@ git commit -m "Add engine package skeleton and core types"
 **Interfaces:**
 - Produces:
   - `def detect_decimal_comma(values: pd.Series) -> bool` — True only if the column has values like `1.234,56` / `12,5` and none like `1,234.56`; Indian grouping `1,25,000` counts as thousands separators.
-  - `def parse_number(text: str, decimal_comma: bool = False) -> float | None` — strips `₹ $ € Rs INR`, spaces, `%`, trailing unit text like `/mo`, `p.a.`; `(1,200)` and `-1,200` → `-1200.0`; returns None if not a number.
+  - `def parse_number(text: str, decimal_comma: bool = False) -> float | None` — amount extraction via `price_parser.Price.fromstring(text, decimal_separator="," if decimal_comma else ".")`; our own code only adds the sign (`(1,200)` and `-1,200` → `-1200.0`, which price-parser drops); returns None if not a number.
   - `def parse_number_series(values: pd.Series, decimal_comma: bool | None = None) -> tuple[pd.Series, int]` — float series and count of non-blank cells that failed; `None` means detect.
   - `def parse_date_series(values: pd.Series, dayfirst: bool = True, allow_excel_serial: bool = True) -> tuple[pd.Series, int]` — datetime64 series and failure count. Accepts ISO (`2026-05-04`, with time, with `Z`), `dd/mm/yyyy`, `dd-mm-yyyy`, `4 May 2026`, and Excel serials (integers 20000–80000, base 1899-12-30) when allowed.
   - `def count_date_styles(values: pd.Series) -> int` — number of distinct textual date patterns (ISO / slash / dash / long-month / excel-serial).
@@ -252,7 +254,7 @@ def test_join_reports_match_rate_and_multiplication():
 
 - [ ] **Step 2: Run to verify they fail** — `.venv/Scripts/python -m pytest tests/test_load.py -v` → FAIL.
 
-- [ ] **Step 3: Implement `make_samples` (seeded `random.Random(seed)`, small realistic rows, inject exactly the MANIFEST counts; the Excel password file via `msoffcrypto` encryption of a normal workbook) and the four `load.py` items.** Encoding via `charset_normalizer.from_path`; delimiter via `csv.Sniffer` over the first 64 KB with candidates `,;\t|`.
+- [ ] **Step 3: Implement `make_samples` (seeded `random.Random(seed)`, small realistic rows, inject exactly the MANIFEST counts; the Excel password file via `msoffcrypto` encryption of a normal workbook) and the four `load.py` items.** Encoding via `charset_normalizer.from_path`; delimiter via `clevercsv.Sniffer().sniff()` over the first 64 KB; Excel password detection via `msoffcrypto.OfficeFile(f).is_encrypted()`.
 
 - [ ] **Step 4: Run to verify they pass** — same command → all pass.
 
@@ -421,7 +423,7 @@ def test_rule_with_zero_breaks_still_logged():
 ```
 
 - [ ] **Step 2: Run to verify they fail.**
-- [ ] **Step 3: Implement `evaluate_rule` and `apply_rules`.**
+- [ ] **Step 3: Implement `evaluate_rule` and `apply_rules` using pandera checks** (`pandera.Check.greater_than / greater_than_or_equal_to / less_than / less_than_or_equal_to / in_range`, and `pandera.Check(lambda s: ...)` element-wise for `not_blank`, `not_future`, `after_column`), evaluated on the series to get a pass/fail mask; our code maps failures to the boolean "breaks" series and Changes.
 - [ ] **Step 4: Run to verify they pass.**
 - [ ] **Step 5: Commit** — `git commit -m "Add business checks"`.
 
@@ -438,7 +440,7 @@ def test_rule_with_zero_breaks_still_logged():
 - Produces (all return `(pd.DataFrame, list[Change])`, stage `"shape"` except `mask_personal` which is `"columns"`):
   - `apply_types(df, roles: dict[str, Role], dayfirst: bool = True)` — number/measure → float via `parse_number_series`; date → datetime via `parse_date_series`; label/category/text/personal/sensitive stay text; ignore → column dropped. One Change per converted column with failure count when > 0 ("12 values in amount could not be read as numbers and were left blank").
   - `convert_timezone(df, columns: list[str], from_tz: str, to_tz: str)` — e.g. `"UTC"` → `"Asia/Kolkata"`, result naive in target zone.
-  - `simple_names(df) -> tuple[pd.DataFrame, list[Change], dict[str, str]]` — lowercase, non-alphanumerics → `_`, collapse repeats, strip `_`; collisions get `_2`; returns old→new mapping.
+  - `simple_names(df) -> tuple[pd.DataFrame, list[Change], dict[str, str]]` — uses `janitor.clean_names(strip_underscores=True)` (pyjanitor); our code only de-duplicates collisions with `_2`, `_3`; returns old→new mapping.
   - `exclude_rows(df, filters: list[RowFilter])` — one `drop` Change per filter with `rows_removed`.
   - `add_calculated(df, name: str, left: str, op: Literal["add","sub","mul","div","days_between"], right: str)` — division by zero → blank, counted in the Change text.
   - `mask_personal(df, columns: list[str], mode: Literal["mask","remove","keep"])` — mask keeps a stable token: email `r****@gmail.com` (first char + domain), phone last 2 digits `98xxxxxx21` style, other text → first char + `****`; equal inputs give equal masks so counting people still works.
