@@ -27,3 +27,4 @@
 | 2026-11-23 | Library-first: use existing libraries (clevercsv, price-parser, pyjanitor, pandera, …); own code only for gaps | [libraries](discussions/2026-11-23_use-existing-libraries.md) |
 | 2026-11-23 | Engine foundation (Plan 1, 10 tasks) built and reviewed; next: whole-branch review, then Plan 2 (analysis engine) | [engine built](discussions/2026-11-23_engine-foundation-built.md) |
 | 2026-11-23 | Engine final review fixes: spelling merges confirmed/saved only; money/ratings/answers never guessed everywhere; resource limits to Plan 4 | [engine final review](discussions/2026-11-23_engine-final-review.md) |
+| 2026-11-23 | Project on GitHub (private), automatic tests on every push; engine marked working via CI badge | [github publish](discussions/2026-11-23_github-publish.md) |

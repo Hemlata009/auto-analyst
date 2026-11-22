@@ -5,7 +5,9 @@ EDA, feature engineering, descriptive analysis, root-cause analysis, funnel anal
 recommendations, and a dashboard of key insights. Every step has user choices with
 sensible defaults, so anyone can use it.
 
-**Status:** engine foundation built (Plan 1 of 6, 149 tests passing), in final review - prototype v3: prototype/ui-prototype.html
+[![engine tests](https://github.com/Hemlata009/auto-analyst/actions/workflows/engine-tests.yml/badge.svg)](https://github.com/Hemlata009/auto-analyst/actions/workflows/engine-tests.yml)
+
+**Status:** engine foundation complete and working (Plan 1 of 6, 217 tests passing; tests run automatically on every push). Next: Plan 2 (analysis engine). Prototype v3: prototype/ui-prototype.html
 
 - Requirements review: [docs/requirements-review.md](docs/requirements-review.md)
 
