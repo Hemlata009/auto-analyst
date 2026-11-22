@@ -1,14 +1,11 @@
 ﻿"""Tidy stage: types, dates, names, exclusions, calculated columns, personal data."""
 import hashlib
 import re
-import warnings
 from typing import Literal
 
 import pandas as pd
 
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
-    import janitor  # noqa: F401  (registers clean_names on DataFrame)
+import janitor  # noqa: F401  (registers clean_names on DataFrame)
 
 from aa_engine.parsing import parse_date_series, parse_number_series
 from aa_engine.types import Change, Role, RowFilter
