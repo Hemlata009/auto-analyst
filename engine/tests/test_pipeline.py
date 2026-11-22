@@ -121,3 +121,16 @@ def test_never_fill_guard_refuses_guessing_from_settings(tmp_path):
     r = run_pipeline([p], cfg, TODAY)
     assert "Did not fill q2_satisfaction: money, ratings and survey answers are never guessed." in r.skipped
     assert (r.df["q2_satisfaction"] == "").sum() == 1
+
+
+def test_pipeline_applies_only_stored_spelling_and_lists_new_ones(tmp_path):   # C1
+    p = tmp_path / "x.csv"
+    p.write_text("city\n" + "Mumbai\n" * 10 + "Chennai\n" * 10 + "mumbai\nChenai\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.spelling = {"city": {"mumbai": "Mumbai"}}   # saved last month: Chenai was not there yet
+    cfg.choices["spell:city"] = "merge"
+    cfg.choices["dup"] = "keep"
+    r = run_pipeline([p], cfg, TODAY)
+    assert sorted(r.df["city"].unique()) == ["Chenai", "Chennai", "Mumbai"]
+    assert any("Chenai" in s and "Chennai" in s for s in r.skipped)

@@ -5,7 +5,7 @@ import re
 
 import pandas as pd
 
-from .clean import suggest_spelling_groups
+from .clean import spelling_mapping, suggest_spelling_groups
 from .load import FileInfo
 from .packs import Pack
 from .profile import Profile
@@ -194,7 +194,8 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
                 if groups:
                     text = " · ".join(" / ".join([x.canonical, *x.variants]) for x in groups[:3])
                     add(f"spell:{col}", "clean", "Same thing, spelled differently", [
-                        _c("merge", "Merge them", "Uses one name for each. You can see and undo every merge.", True),
+                        _c("merge", "Merge them", "Uses one name for each. Only the merges listed here are made; "
+                                                  "you can see and undo every one.", True),
                         _c("leave", "Leave as is", "The same thing will appear several times in charts.")], detail=text)
         spaces = 0
         for col in df.columns:
@@ -270,8 +271,12 @@ def default_config(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
     cols = profile.columns
     choices = {g.key: recommended_value(g) for g in build_options(profile, pack, df, info)
                if not g.key.startswith("rule:")}
+    # The exact merges shown to the user are saved; the pipeline applies only these, so a later
+    # file's new look-alike values are never merged without the user seeing them.
+    spelling = {k[6:]: spelling_mapping(df[k[6:]]) for k, v in choices.items()
+                if k.startswith("spell:") and v == "merge" and df is not None}
     return RunConfig(
         pack=pack.id, header_row=info.header_row if info is not None else None,
-        roles={n: c.role_guess for n, c in cols.items()}, choices=choices,
+        roles={n: c.role_guess for n, c in cols.items()}, choices=choices, spelling=spelling,
         rules=[RuleSpec(**r.model_dump()) for r in _usable_rules(pack, cols)],
         exclude=[RowFilter(**f.model_dump()) for f in pack.exclude_suggestions if f.column in cols])

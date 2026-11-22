@@ -66,3 +66,20 @@ def test_never_fill_cells_stay_blank_in_every_pack(samples, tmp_path, name, col)
     blank = r.df[col].isna() | (r.df[col].astype(str).str.strip() == "")
     assert blank.sum() >= 1 and r.df.loc[blank, "_review"].all() and r.df["_review"].sum() == blank.sum()
     assert not any("Filled" in c.text and col in c.text for cs in r.changes.values() for c in cs)
+
+
+def _default_run(samples, name):
+    path = samples[name]
+    raw, _ = load_table(path)
+    cfg = default_config(profile_table(raw), load_pack(name), raw, inspect_file(path))
+    return raw, cfg, run_pipeline([path], cfg, TODAY)
+
+
+def test_survey_satisfaction_answers_keep_their_meaning(samples):   # C1
+    raw, cfg, r = _default_run(samples, "survey")
+    before = raw["q2_satisfaction"].str.strip().str.lower().value_counts()
+    after = r.df["q2_satisfaction"].value_counts()
+    removed = len(raw) - r.rows_out   # rows removed as copies; compare shares, not exact counts
+    assert set(after.index) == {"Satisfied", "Neutral", "Unsatisfied"}
+    assert after["Satisfied"] >= before["satisfied"] - removed
+    assert after["Unsatisfied"] <= before["unsatisfied"]

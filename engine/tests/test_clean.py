@@ -176,3 +176,39 @@ def test_fill_categories_review_and_keep_never_invent():
     assert ch[0].kind == "flag"
     out, ch = fill_categories(df, "q", "keep")
     assert list(out["q"]) == ["Good", "", "Bad", ""] and ch[0].kind == "keep" and "_review" not in out.columns
+
+
+# ---- C1: spelling merges must never join different or opposite values
+def _pairs(values):
+    return {(v, g.canonical) for g in suggest_spelling_groups(pd.Series(values)) for v in g.variants}
+
+
+def test_spelling_never_merges_opposites_or_different_numbers():
+    vals = (["Satisfied"] * 60 + ["Unsatisfied"] * 75 + ["Neutral"] * 75 + ["Active"] * 30 + ["Inactive"] * 30
+            + ["Store 12"] * 20 + ["Store 13"] * 20 + ["Store 14"] * 2 + ["SKU-1001"] * 9 + ["SKU-1002"] * 1
+            + ["Honest"] * 20 + ["Dishonest"] * 1 + ["Legal"] * 20 + ["Illegal"] * 1)
+    assert _pairs(vals) == set()
+
+
+def test_spelling_merges_real_typo_next_to_its_opposite():
+    vals = ["Satisfied"] * 60 + ["Unsatisfied"] * 75 + ["Neutral"] * 75 + ["Satisifed", "Neutrl", "SATISFIED"]
+    assert _pairs(vals) == {("Satisifed", "Satisfied"), ("Neutrl", "Neutral"), ("SATISFIED", "Satisfied")}
+
+
+def test_spelling_case_space_punctuation_variants_always_group():
+    vals = ["Pune"] * 2 + ["PUNE", "pune.", " Pune  "] + ["Delhi"] * 2 + ["delhi"] * 2
+    assert _pairs(vals) == {("PUNE", "Pune"), ("pune.", "Pune"), (" Pune  ", "Pune"), ("delhi", "Delhi")}
+
+
+def test_spelling_short_values_need_close_match():
+    # short words one letter apart are usually different things (Bag/Bat, Low/Law), never merged
+    assert _pairs(["Bag"] * 20 + ["Bat"] + ["Low"] * 20 + ["Lew"] + ["Pen"] * 20 + ["Pens"]) == set()
+
+
+def test_spelling_ignores_blank_like_tokens():
+    assert _pairs(["Mumbai"] * 5 + ["NA", "N/A", "n/a"]) == set()
+
+
+def test_apply_spelling_matches_after_trimming():
+    out, ch = apply_spelling(pd.DataFrame({"c": ["MUMBAI", "Mumbai", "x"]}), "c", {"MUMBAI ": "Mumbai"})
+    assert list(out["c"]) == ["Mumbai", "Mumbai", "x"] and "1 cell" in ch[0].text

@@ -197,16 +197,7 @@ class _Run:
                                        lambda d: clean.fill_categories(d, col, val),  # type: ignore[arg-type]
                                        df, "clean").reset_index(drop=True)
 
-        for key, val in ch.items():
-            if key.startswith("spell:") and val == "merge":
-                col = key[6:]
-                if not self.has(df, "Same thing, spelled differently", col):
-                    continue
-                mapping = self.cfg.spelling.get(col)
-                if mapping is None:
-                    mapping = {v: g.canonical for g in clean.suggest_spelling_groups(df[col]) for v in g.variants}
-                df = self.try_step("Same thing, spelled differently", col,
-                                   lambda d: clean.apply_spelling(d, col, mapping), df, "clean")
+        df = self.spelling(df)
 
         if ch.get("empty") == "drop":
             keep = active + [c for c in df.columns if any(re.search(p, c.lower()) for p in pack.keep_mostly_empty)]
@@ -226,6 +217,28 @@ class _Run:
         if ch.get("trim") == "trim":
             df, c = clean.trim_text(df)
             self.log("clean", c)
+        return df
+
+    def spelling(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Apply only the merges saved in the settings (never worked out again here)."""
+        ch = self.ch
+        cols = list(dict.fromkeys([k[6:] for k, v in ch.items() if k.startswith("spell:") and v == "merge"]
+                                  + [c for c in self.cfg.spelling if ch.get(f"spell:{c}", "merge") == "merge"]))
+        for col in cols:
+            if not self.has(df, "Same thing, spelled differently", col):
+                continue
+            mapping = self.cfg.spelling.get(col)
+            if not mapping:
+                self.skip("Same thing, spelled differently", col, "no list of merges was saved, so nothing was merged")
+                continue
+            df = self.try_step("Same thing, spelled differently", col,
+                               lambda d: clean.apply_spelling(d, col, mapping), df, "clean")
+            new = {v: c for v, c in clean.spelling_mapping(df[col]).items() if v != c}
+            if new:
+                shown = ", ".join(f"'{v}' looks like '{c}'" for v, c in sorted(new.items())[:5])
+                more = f" and {len(new) - 5} more" if len(new) > 5 else ""
+                self.skipped.append(f"Did not merge new spellings in {col} that your saved settings do not "
+                                    f"list: {shown}{more}. Check them in 'Same thing, spelled differently'.")
         return df
 
     def _lookup(self, df: pd.DataFrame, col: str):

@@ -323,43 +323,99 @@ def _norm_key(v: str) -> str:
     return re.sub(r"[\W_]+", "", v.lower())
 
 
+def _tidy(v) -> str:
+    return re.sub(r"\s{2,}", " ", str(v).strip())
+
+
+# Prefixes that turn a word into its opposite: "Satisfied" vs "Unsatisfied" are different answers.
+_NEGATING = ("un", "in", "dis", "non", "im", "ir", "il")
+_SHORT = 5  # keys this short need a closer match: one letter apart is often a different word
+
+
+def _is_negation(a: str, b: str, threshold: int) -> bool:
+    for x, y in ((a, b), (b, a)):
+        for p in _NEGATING:
+            if x.startswith(p) and not y.startswith(p) and fuzz.ratio(x[len(p):], y) >= threshold:
+                return True
+    return False
+
+
+def _fuzzy_score(a: str, b: str, threshold: int) -> float:
+    """Similarity of two normalised keys, or 0 when they must never be merged.
+
+    rapidfuzz scores the likeness; the rules below are our own (no library knows them): numbers
+    that differ are different things ("Store 12" / "Store 13"), a negating prefix makes an opposite,
+    and short keys need a near-exact match."""
+    if re.sub(r"\D", "", a) != re.sub(r"\D", "", b) or _is_negation(a, b, threshold):
+        return 0.0
+    score = fuzz.ratio(a, b)
+    if min(len(a), len(b)) <= _SHORT and (abs(len(a) - len(b)) > 1 or score < 90):
+        return 0.0
+    return score if score >= threshold else 0.0
+
+
 def suggest_spelling_groups(values: pd.Series, threshold: int = 85) -> list[SpellingGroup]:
+    """Groups of values that are the same thing written differently.
+
+    Same text ignoring case, spaces and punctuation always groups. A look-alike spelling joins a
+    group only if it is rare next to it (at most half as common), passes `_fuzzy_score` against
+    every value already in the group, and the best-scoring group wins. Blank-like tokens are left
+    to the blanks step."""
+    from .profile import BLANK_LIKE_TOKENS
+    blank_like = {t.lower() for t in BLANK_LIKE_TOKENS}
     counts: dict[str, int] = {}
     for v in values.dropna().astype(str):
-        if _norm_key(v):
+        if _norm_key(v) and v.strip().lower() not in blank_like:
             counts[v] = counts.get(v, 0) + 1
     # Step 1: same text ignoring case, spaces and punctuation.
     by_key: dict[str, list[str]] = {}
     for v in counts:
         by_key.setdefault(_norm_key(v), []).append(v)
-    # Step 2: merge groups whose keys look alike (rapidfuzz); biggest group first so it leads.
-    keys = sorted(by_key, key=lambda k: (-sum(counts[v] for v in by_key[k]), k))
+    size = {k: sum(counts[v] for v in vs) for k, vs in by_key.items()}
+    # Step 2: join rare look-alike spellings to a bigger group; biggest group first so it leads.
+    keys = sorted(by_key, key=lambda k: (-size[k], k))
     clusters: list[list[str]] = []
     for k in keys:
+        best, best_score = None, 0.0
         for cl in clusters:
-            if fuzz.ratio(k, cl[0]) >= threshold:
-                cl.append(k)
-                break
-        else:
+            if size[k] * 2 > size[cl[0]]:
+                continue
+            scores = [_fuzzy_score(k, m, threshold) for m in cl]
+            if all(scores) and scores[0] > best_score:
+                best, best_score = cl, scores[0]
+        if best is None:
             clusters.append([k])
+        else:
+            best.append(k)
     result = []
     for cl in clusters:
         raw = [v for k in cl for v in by_key[k]]
         if len(raw) < 2:
             continue
-        canonical = sorted(raw, key=lambda v: (-counts[v], v))[0]
-        result.append(SpellingGroup(canonical, sorted(v for v in raw if v != canonical),
-                                    sum(counts[v] for v in raw)))
+        top = sorted(raw, key=lambda v: (-counts[v], v))[0]
+        canonical = _tidy(top)
+        variants = sorted(v for v in raw if v != canonical)
+        if variants:
+            result.append(SpellingGroup(canonical, variants, sum(counts[v] for v in raw)))
     return sorted(result, key=lambda g: (-g.cells, g.canonical))
 
 
+def spelling_mapping(values: pd.Series) -> dict[str, str]:
+    """The exact old -> new mapping the suggestions would apply (saved in RunConfig.spelling)."""
+    return {v: g.canonical for g in suggest_spelling_groups(values) for v in g.variants}
+
+
 def apply_spelling(df, column: str, mapping: dict[str, str]):
+    """Apply a saved mapping. Keys match with extra spaces ignored, so the mapping still works after
+    the extra-spaces step."""
     out = _as_object(df, column)
     s = out[column]
-    hit = s.map(lambda v: v in mapping and mapping[v] != v).astype(bool)
+    tidy_map = {_tidy(k): v for k, v in mapping.items()}
+    new = s.map(lambda v: tidy_map.get(_tidy(v)) if isinstance(v, str) else None)
+    hit = (new.notna() & (new != s)).astype(bool)
     n = int(hit.sum())
     if not n:
         return out, []
-    s[hit] = s[hit].map(mapping)
+    s[hit] = new[hit]
     out[column] = s
     return out, [_change("fix", f"Corrected the spelling of {_plural(n, 'cell')} in {column}", column)]

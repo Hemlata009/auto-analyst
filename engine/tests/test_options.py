@@ -74,3 +74,12 @@ def test_calc_group_and_sheet(samples):
 def test_marketing_key_dup_offered(samples):
     df, _ = load_table(samples["marketing"]); g = {g.key: g for g in build_options(profile_table(df), load_pack("marketing"))}
     assert [c.value for c in g["dup"].choices] == ["exact", "key", "keep"] and recommended_value(g["dup"]) == "key"
+
+
+def test_default_config_stores_exact_spelling_mapping(samples):   # C1
+    df, _ = load_table(samples["survey"]); pack = load_pack("survey")
+    cfg = default_config(profile_table(df), pack, df)
+    assert cfg.choices["spell:q2_satisfaction"] == "merge"
+    assert cfg.spelling["q2_satisfaction"] == {"satisfied": "Satisfied", "SATISFIED": "Satisfied",
+                                               "Satisifed": "Satisfied", "Neutrl": "Neutral",
+                                               "unsatisfied": "Unsatisfied"}
