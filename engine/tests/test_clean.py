@@ -131,3 +131,28 @@ def test_fill_dates_leave_is_default_and_logged():
 def test_inputs_not_mutated():
     df = pd.DataFrame({"city": [" Pune "]}); trim_text(df)
     assert df.loc[0, "city"] == " Pune "
+
+
+def test_similar_without_other_number_columns_says_so():
+    df = pd.DataFrame({"x": ["1", "", "3"], "c": ["a", "b", "c"]})
+    out, ch = fill_numbers(df, "x", "similar")
+    assert out.loc[1, "x"] == 2 and "no other number columns" in ch[0].text and "similar rows" not in ch[0].text
+
+
+def test_median_on_column_without_numbers_keeps_blank():
+    df = pd.DataFrame({"x": ["", "", ""]})
+    out, ch = fill_numbers(df, "x", "median")
+    assert list(out["x"]) == ["", "", ""] and ch[0].kind == "keep" and "nan" not in ch[0].text
+    out, ch = fill_numbers(df.assign(g=["a", "a", "b"]), "x", "mean", group_by="g")
+    assert ch[0].kind == "keep"
+
+
+def test_duplicates_key_errors_are_plain():
+    import pytest
+    df = pd.DataFrame({"a": ["1"]})
+    with pytest.raises(ValueError, match="order_id: that column is not in the data"):
+        remove_duplicates(df, "key", key=["order_id"])
+    with pytest.raises(ValueError):
+        remove_duplicates(df, "key", key=None)
+    with pytest.raises(ValueError):
+        remove_duplicates(df, "key", key=[])

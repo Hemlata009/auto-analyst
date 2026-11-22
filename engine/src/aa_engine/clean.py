@@ -69,6 +69,12 @@ def remove_duplicates(df, mode: Literal["exact", "key", "keep"],
     if mode == "keep":
         return df.copy(), [_change("keep", "Kept all rows, including any repeats")]
     subset = key if mode == "key" else None
+    if mode == "key":
+        if not key:
+            raise ValueError("Can't find copies by key: no key column was chosen.")
+        for c in key:
+            if c not in df.columns:
+                raise ValueError(f"Can't find copies by {c}: that column is not in the data.")
     out = df.drop_duplicates(subset=subset, keep=keep).copy()
     n = len(df) - len(out)
     what = ("rows with the same " + ", ".join(key)) if mode == "key" else "rows that were exact copies"
@@ -108,6 +114,9 @@ def fill_numbers(df, column: str,
         _mark(out, column, blank, mark)
         return out, [_change("keep", f"No blank {column} values to fill", column)]
 
+    if method in ("median", "mean", "similar") and not nums.notna().any():
+        return out, [_change("keep", f"Could not fill {_plural(n, label)}: the column has no numbers "
+                                     f"to base a fill on; left {n} blank", column)]
     _mark(out, column, blank, mark)
     if method in ("median", "mean"):
         overall = getattr(nums, method)()
@@ -140,7 +149,11 @@ def fill_numbers(df, column: str,
             fill = pd.Series(nums.median(), index=out.index)
         mask = blank & fill.notna()
         _fill_values(out, column, mask, fill)
-        text = f"Filled {_plural(int(mask.sum()), label)} using the 5 most similar rows"
+        if feats:
+            text = f"Filled {_plural(int(mask.sum()), label)} using the 5 most similar rows"
+        else:
+            text = (f"Filled {_plural(int(mask.sum()), label)} with the middle value "
+                    f"({_fmt(nums.median())}; no other number columns to compare rows with)")
     elif method == "lookup":
         if lookup is None:
             raise ValueError("lookup method needs lookup=(key column, mapping)")
