@@ -217,9 +217,18 @@ def inspect_file(path: Path, sheet: str | None = None) -> FileInfo:
         _check_password(path)
         sheets = _sheet_names(path, kind)
         if sheet is not None and sheet not in sheets:
-            raise LoadError("corrupt", f"We could not find a sheet called '{sheet}' in this file. Please pick one of: {', '.join(sheets)}.")
+            raise LoadError("sheet_not_found", f"We could not find a sheet called '{sheet}' in this file. Please pick one of: {', '.join(sheets)}.")
+    if kind != "csv" and sheet is None:
+        # Default: the first sheet that has any values in it.
+        rows = []
+        for name in sheets:
+            rows = _read_rows(path, kind, name, encoding, delimiter)
+            if any(_nonempty(r) for r in rows):
+                sheet = name
+                break
         sheet = sheet or (sheets[0] if sheets else None)
-    rows = _read_rows(path, kind, sheet, encoding, delimiter)
+    else:
+        rows = _read_rows(path, kind, sheet, encoding, delimiter)
     if not any(_nonempty(r) for r in rows):
         raise LoadError("empty", "This file has no values in it. Please upload a file that has your data in it.")
     h = _find_header(rows)
@@ -277,6 +286,9 @@ def load_table(path: Path, sheet: str | None = None, header_row: int | None = No
     st: dict = {}
     rows = _read_rows(path, info.kind, info.sheet, info.encoding, info.delimiter, st)
     h = info.header_row if header_row is None else header_row
+    if not 0 <= h < len(rows):
+        raise ValueError(f"The column names were expected in row {h + 1}, but this file has only "
+                         f"{len(rows)} rows, so that row cannot be used.")
     changes: list[Change] = []
     if h > 0:
         changes.append(Change(stage="upload", kind="fix", text=f"Skipped {h} title line(s) above the column names."))

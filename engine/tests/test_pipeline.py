@@ -198,3 +198,51 @@ def test_zero_token_never_blanks_number_columns_unless_pack_says(tmp_path):   # 
     cfg.choices["blanks"] = ["empty", "0"]
     r = run_pipeline([p], cfg, TODAY)
     assert (r.df["qty"] == 0).sum() == 5 and (r.df["region"] == "").sum() == 4
+
+
+def _xlsx(path, sheets):
+    from openpyxl import Workbook
+    wb = Workbook(); wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for r in rows:
+            ws.append(r)
+    wb.save(path)
+    return path
+
+
+def test_reused_settings_find_the_header_again(tmp_path):   # I3
+    a = _xlsx(tmp_path / "a.xlsx", {"Data": [["Report"], ["by Ops"], ["id", "city"], ["1", "Pune"], ["2", "Delhi"]]})
+    df, _ = load_table(a)
+    cfg = default_config(profile_table(df), load_pack("generic"), df, inspect_file(a))
+    assert cfg.header_row == 2 and cfg.choices["header"] == "auto"
+    b = _xlsx(tmp_path / "b.xlsx", {"Data": [["id", "city"], ["3", "Pune"], ["4", "Delhi"], ["5", "Agra"]]})
+    r = run_pipeline([b], cfg, TODAY)
+    assert list(r.df.columns[:2]) == ["id", "city"] and r.rows_out == 3
+
+
+def test_saved_header_row_past_the_end_falls_back_to_detection(tmp_path):   # I3
+    p = tmp_path / "x.csv"
+    p.write_text("id,city\n1,Pune\n2,Delhi\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="row 51"):
+        load_table(p, header_row=50)
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.header_row = 50
+    cfg.choices["header"] = "fixed"
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.rows_out == 2 and any("row 51" in s for s in r.skipped)
+
+
+def test_missing_sheet_falls_back_to_first_sheet_with_data(tmp_path):   # I3
+    from aa_engine import LoadError
+    p = _xlsx(tmp_path / "x.xlsx", {"Empty": [], "May": [["id", "city"], ["1", "Pune"], ["2", "Delhi"]]})
+    assert inspect_file(p).sheet == "May"
+    with pytest.raises(LoadError) as e:
+        inspect_file(p, sheet="April")
+    assert e.value.code == "sheet_not_found"
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.sheet = "April"
+    r = run_pipeline([p], cfg, TODAY)
+    assert r.rows_out == 2 and any("April" in s and "May" in s for s in r.skipped)

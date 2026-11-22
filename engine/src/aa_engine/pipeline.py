@@ -23,7 +23,8 @@ from typing import Literal
 import pandas as pd
 
 from . import clean, rules as rules_mod, tidy
-from .load import join_tables, load_table
+from .errors import LoadError
+from .load import inspect_file, join_tables, load_table
 from .options import _key_columns
 from .packs import blank_token_scope, load_pack, never_fill_columns
 from .parsing import parse_number_series
@@ -95,10 +96,8 @@ class _Run:
         if not 1 <= len(files) <= 2:
             raise ValueError("Please give one or two files to work on.")
         ch = self.ch
-        header = 0 if ch.get("header") == "row1" else self.cfg.header_row
-        sheet = ch.get("sheet") or self.cfg.sheet
         drop_junk = ch.get("junk", "drop") != "keep"
-        df, changes = load_table(files[0], sheet=sheet, header_row=header, drop_junk=drop_junk)
+        df, changes = self._load_first(files[0], drop_junk)
         self.log("upload", changes)
         if len(files) == 2:
             right, rch = load_table(files[1], drop_junk=drop_junk)
@@ -113,6 +112,33 @@ class _Run:
                                     "or is not in both files, so only the first file is used")
         removed = sum(c.rows_removed for c in self.changes["upload"])
         return df.reset_index(drop=True), len(df) + removed
+
+    def _load_first(self, path: Path, drop_junk: bool):
+        """Load the main file. "Find them for me" (or no choice) finds the header row again on every
+        file; a saved header row or sheet that this file does not have is skipped, not a crash."""
+        ch = self.ch
+        choice = ch.get("header")
+        header = 0 if choice == "row1" else None if choice in (None, "auto") else self.cfg.header_row
+        sheet = ch.get("sheet") or self.cfg.sheet
+        for _ in range(3):   # at most: stale sheet, then stale header row, then plain detection
+            try:
+                df, changes = load_table(path, sheet=sheet, header_row=header, drop_junk=drop_junk)
+            except LoadError as e:
+                if e.code != "sheet_not_found" or sheet is None:
+                    raise
+                used = inspect_file(path).sheet
+                self.skipped.append(f"Skipped 'Which sheet?': this file has no sheet called '{sheet}', "
+                                    f"so the first sheet with data ('{used}') was used")
+                sheet = None
+                continue
+            except ValueError as e:
+                if header is None:
+                    raise
+                self.skipped.append(f"Skipped 'Where are the column names?': {e} The column names were found again.")
+                header = None
+                continue
+            return df, changes
+        raise AssertionError("unreachable")  # pragma: no cover
 
     # ---- columns
     def columns(self, df: pd.DataFrame) -> pd.DataFrame:

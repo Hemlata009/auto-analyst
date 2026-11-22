@@ -1,6 +1,7 @@
 from typing import Literal
 
-LoadErrorCode = Literal["too_large", "unsupported_type", "password_protected", "corrupt", "empty", "no_rows"]
+LoadErrorCode = Literal["too_large", "unsupported_type", "password_protected", "corrupt", "empty", "no_rows",
+                        "sheet_not_found"]
 
 
 class LoadError(Exception):
