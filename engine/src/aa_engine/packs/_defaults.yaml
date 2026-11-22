@@ -1,0 +1,5 @@
+# Settings that apply to every pack, including "Other data". Pack files add to these lists.
+# never_fill: column-name patterns whose blanks are never guessed (money, free-text answers).
+never_fill:
+  - '(^|[_\s-])(amount|value|revenue|price|salary|fee|spend|cost|income|pay)s?([_\s-]|$)'
+  - '(^|[_\s-])(comments?|feedback|remarks?|notes?|description|reason)([_\s-]|$)'

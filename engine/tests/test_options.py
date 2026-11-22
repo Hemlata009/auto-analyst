@@ -83,3 +83,20 @@ def test_default_config_stores_exact_spelling_mapping(samples):   # C1
     assert cfg.spelling["q2_satisfaction"] == {"satisfied": "Satisfied", "SATISFIED": "Satisfied",
                                                "Satisifed": "Satisfied", "Neutrl": "Neutral",
                                                "unsatisfied": "Unsatisfied"}
+
+
+def _cfg_with_blanks(samples, tmp_path, name, col):
+    raw, _ = load_table(samples[name]); raw.loc[list(range(3, 13)), col] = ""
+    return build_options(profile_table(raw), load_pack(name), raw)
+
+
+def test_generic_pack_never_guesses_money(tmp_path):   # I1
+    import pandas as pd
+    df = pd.DataFrame({"item": [f"I{i}" for i in range(9)], "unit_price": ["10", "", "30", "12", "", "9", "8", "7", "6"]})
+    g = next(g for g in build_options(profile_table(df), load_pack("generic"), df) if g.key == "num:unit_price")
+    assert [c.value for c in g.choices] == ["review", "keep", "drop"]
+
+
+def test_churn_fee_lookup_still_offered_but_no_guess(samples, tmp_path):   # I1
+    g = next(g for g in _cfg_with_blanks(samples, tmp_path, "churn", "monthly_fee") if g.key == "num:monthly_fee")
+    assert [c.value for c in g.choices] == ["lookup", "review", "keep", "drop"] and recommended_value(g) == "lookup"

@@ -7,7 +7,7 @@ import pandas as pd
 
 from .clean import spelling_mapping, suggest_spelling_groups
 from .load import FileInfo
-from .packs import Pack
+from .packs import Pack, never_fill_columns
 from .profile import Profile
 from .types import Choice, OptionGroup, RowFilter, RuleSpec, RunConfig, recommended_value
 
@@ -139,7 +139,7 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
             detail=f"{cols[col].blank_pct:.0%} blank")
 
     # ---- clean: blank numbers
-    never = set(_match(pack.never_fill, names))
+    never = never_fill_columns(pack, names, {n: c.role_guess for n, c in cols.items()})
     lookup = {c: k for c in names for p, k in pack.fill_lookup.items()
               if re.search(p, c.lower()) and k in cols}
     num_cols = [n for n, c in cols.items()
@@ -147,7 +147,9 @@ def build_options(profile: Profile, pack: Pack, df: pd.DataFrame | None = None,
     for col in num_cols:
         c = cols[col]
         if col in never:
-            ch = [_c("review", "Leave out and mark for review", "Never invent money or scores. These rows are marked so you can check them.", True),
+            # A lookup copies the exact value from a list (fee from the plan price), so it is not a guess.
+            ch = [_c("lookup", f"Look up from the {lookup[col]}", "Exact, not a guess.", True)] if col in lookup else []
+            ch += [_c("review", "Leave out and mark for review", "Never invent money or scores. These rows are marked so you can check them.", col not in lookup),
                   _c("keep", "Keep them blank", "Kept as empty."),
                   _c("drop", "Remove those rows", f"Loses {c.blank_pct:.1%} of the data.")]
         else:

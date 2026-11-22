@@ -22,7 +22,7 @@ import pandas as pd
 from . import clean, rules as rules_mod, tidy
 from .load import join_tables, load_table
 from .options import _key_columns
-from .packs import load_pack
+from .packs import load_pack, never_fill_columns
 from .parsing import parse_number_series
 from .profile import Profile
 from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
@@ -30,7 +30,7 @@ from .types import Change, OptionGroup, RowFilter, RunConfig, StageId
 STAGE_ORDER: list[StageId] = ["upload", "columns", "clean", "rules", "shape"]
 SETTINGS_VERSION = 1
 # The only methods allowed on never-fill columns: they do not invent values.
-_SAFE_FOR_NEVER_FILL = {"review", "keep", "drop"}
+_SAFE_FOR_NEVER_FILL = {"review", "keep", "drop", "lookup"}  # lookup copies an exact listed value
 _TIMEZONES = {"ist": "Asia/Kolkata"}
 
 
@@ -169,11 +169,11 @@ class _Run:
                                                                      pack.duplicate_window_seconds),
                                    df, "clean").reset_index(drop=True)
 
-        never = {c for c in df.columns if any(re.search(p, c.lower()) for p in pack.never_fill)}
+        never = never_fill_columns(pack, df.columns, self.cfg.roles)
         group_by = next((c for c, r in self.cfg.roles.items() if r == "category" and c in df.columns), None)
         for key, val in ch.items():
             if key[:4] in ("num:", "cat:") and key[4:] in never and val not in _SAFE_FOR_NEVER_FILL:
-                self.skipped.append(f"Did not fill {key[4:]}: money, ratings and survey answers are never guessed.")
+                self.skipped.append(f"Did not fill {key[4:]}: money, ratings, survey answers and written comments are never guessed.")
                 continue
             if key.startswith("num:"):
                 col = key[4:]

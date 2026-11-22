@@ -74,3 +74,8 @@ def test_excel_day_numbers_are_dates_with_date_header_or_other_dates():   # C2
 def test_sales_order_date_with_serials_is_still_date(samples):   # C2
     df, _ = load_table(samples["sales"]); p = profile_table(df)
     assert p.columns["order_date"].role_guess == "date" and p.columns["order_value"].role_guess == "number"
+
+
+def test_comment_headers_with_sentences_are_text():   # I1
+    vals = ["The delivery was late but the staff were kind", "Too slow to load on my phone today"] * 4
+    assert _role(vals, "comments") == "text" and _role(vals, "feedback") == "text"

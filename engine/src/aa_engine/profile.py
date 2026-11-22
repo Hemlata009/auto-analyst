@@ -25,6 +25,7 @@ _LABEL_HEADER = re.compile(
     r"((order|user|cust|customer|emp|employee|txn|invoice|ticket|pin|zip|post|product|sku|item|account)(id|no|code)$)")
 # Headers that say "this is a date or time": only then may a column of bare Excel day numbers be a date.
 _DATE_HEADER = re.compile(r"(date|dob|timestamp)|((^|[_\s-])(day|time|at|on|when)([_\s-]|$))")
+_COMMENT_HEADER = re.compile(r"(comment|feedback|remark|note|description|reason)")
 _PLAIN_NUMBER = re.compile(r"^[-+]?\d+(\.\d+)?$")
 _SERIAL = re.compile(r"^\d{5}$")
 _LEADING_ZERO = re.compile(r"^0\d+$")
@@ -106,7 +107,8 @@ def _guess_role(name: str, nb: pd.Series) -> Role:
         return "date"
     if is_num:
         return "number"
-    if nb.str.len().median() > 40:
+    median_len = nb.str.len().median()
+    if median_len > 40 or (median_len > 20 and _COMMENT_HEADER.search(str(name).lower())):
         return "text"
     return "category"
 

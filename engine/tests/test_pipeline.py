@@ -119,7 +119,7 @@ def test_never_fill_guard_refuses_guessing_from_settings(tmp_path):
     cfg = default_config(profile_table(df), load_pack("survey"), df)
     cfg.choices["cat:q2_satisfaction"] = "frequent"
     r = run_pipeline([p], cfg, TODAY)
-    assert "Did not fill q2_satisfaction: money, ratings and survey answers are never guessed." in r.skipped
+    assert "Did not fill q2_satisfaction: money, ratings, survey answers and written comments are never guessed." in r.skipped
     assert (r.df["q2_satisfaction"] == "").sum() == 1
 
 
@@ -134,3 +134,14 @@ def test_pipeline_applies_only_stored_spelling_and_lists_new_ones(tmp_path):   #
     r = run_pipeline([p], cfg, TODAY)
     assert sorted(r.df["city"].unique()) == ["Chenai", "Chennai", "Mumbai"]
     assert any("Chenai" in s and "Chennai" in s for s in r.skipped)
+
+
+def test_text_columns_are_never_filled_even_if_settings_ask(tmp_path):   # I1
+    p = tmp_path / "x.csv"
+    p.write_text("id,remark\n1,ok\n2,\n3,ok\n", encoding="utf-8")
+    df, _ = load_table(p)
+    cfg = default_config(profile_table(df), load_pack("generic"), df)
+    cfg.roles["remark"] = "text"
+    cfg.choices["cat:remark"] = "frequent"
+    r = run_pipeline([p], cfg, TODAY)
+    assert any("Did not fill remark" in s for s in r.skipped) and (r.df["remark"] == "").sum() == 1

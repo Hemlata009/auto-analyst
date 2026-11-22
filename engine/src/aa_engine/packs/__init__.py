@@ -36,16 +36,32 @@ class Pack(BaseModel):
     timezone_from: str | None = None
 
 
-_GENERIC = Pack(id="generic", name="Other data", short="Other")
+def _yaml(name: str) -> dict:
+    return yaml.safe_load((resources.files(__package__) / f"{name}.yaml").read_text(encoding="utf-8")) or {}
+
+
+def _with_defaults(data: dict) -> Pack:
+    """Every pack (and "Other data") starts from _defaults.yaml; list settings are added together."""
+    defaults = _yaml("_defaults")
+    merged = dict(data)
+    for k, v in defaults.items():
+        merged[k] = list(v) + [x for x in data.get(k, []) if x not in v] if isinstance(v, list) else data.get(k, v)
+    return Pack(**merged)
 
 
 def load_pack(pack_id: str) -> Pack:
     if pack_id == "generic":
-        return _GENERIC
+        return _with_defaults({"id": "generic", "name": "Other data", "short": "Other"})
     if pack_id not in PACK_ORDER:
         raise KeyError(f"Unknown pack: {pack_id}")
-    text = (resources.files(__package__) / f"{pack_id}.yaml").read_text(encoding="utf-8")
-    return Pack(**yaml.safe_load(text))
+    return _with_defaults(_yaml(pack_id))
+
+
+def never_fill_columns(pack: Pack, names, roles: dict[str, str] | None = None) -> set[str]:
+    """Columns whose blanks are never guessed: pack never_fill patterns plus free-text columns."""
+    roles = roles or {}
+    return {n for n in names if any(re.search(p, str(n).lower()) for p in pack.never_fill)
+            or roles.get(n) == "text"}
 
 
 def list_packs() -> list[Pack]:

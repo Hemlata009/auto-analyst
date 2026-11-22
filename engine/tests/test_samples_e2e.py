@@ -94,3 +94,19 @@ def test_five_digit_salaries_stay_money_after_a_default_run(samples, tmp_path): 
     assert cfg.roles["salary"] == "number"
     r = run_pipeline([p], cfg, TODAY)
     assert pd.api.types.is_float_dtype(r.df["salary"]) and r.df["salary"].min() >= 30000
+
+
+@pytest.mark.parametrize("name,col", [("sales", "order_value"), ("marketing", "spend"), ("hr", "salary"),
+                                      ("ops", "csat"), ("survey", "comments"), ("finance", "amount")])
+def test_money_ratings_and_comments_are_never_filled_by_default(samples, tmp_path, name, col):   # I1
+    raw, _ = load_table(samples[name])
+    raw.loc[list(range(3, 13)), col] = ""
+    p = tmp_path / f"{name}.csv"
+    raw.to_csv(p, index=False)
+    cfg = default_config(profile_table(raw), load_pack(name), raw, inspect_file(p))
+    key = f"num:{col}" if f"num:{col}" in cfg.choices else f"cat:{col}"
+    assert cfg.choices[key] == "review", cfg.choices.get(key)
+    r = run_pipeline([p], cfg, TODAY)
+    assert not any(c.text.startswith("Filled") and c.column == col for cs in r.changes.values() for c in cs)
+    blank = r.df[col].isna() | (r.df[col].astype(str).str.strip() == "")
+    assert blank.sum() >= 1 and r.df.loc[blank, "_review"].all()
