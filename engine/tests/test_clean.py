@@ -1,0 +1,133 @@
+import pandas as pd
+
+from aa_engine.clean import (
+    apply_blank_tokens, apply_spelling, drop_mostly_empty, fill_categories, fill_dates,
+    fill_numbers, handle_outliers, remove_duplicates, suggest_spelling_groups, trim_text,
+)
+
+
+def test_blank_tokens_counted_per_token():
+    df = pd.DataFrame({"city": ["NA", "Pune", "n/a", "-"]})
+    out, ch = apply_blank_tokens(df, ["na", "n/a", "-"])
+    assert list(out["city"]) == ["", "Pune", "", ""] and sorted(c.text for c in ch)[0].startswith("Treated")
+    assert len(ch) == 3
+
+
+def test_duplicates_by_key_keep_last():
+    df = pd.DataFrame({"t": ["T1", "T1", "T2"], "status": ["Open", "Closed", "Open"]})
+    out, ch = remove_duplicates(df, "key", key=["t"], keep="last")
+    assert list(out["status"]) == ["Closed", "Open"] and ch[0].rows_removed == 1
+
+
+def test_duplicates_exact_and_keep_mode():
+    df = pd.DataFrame({"a": ["1", "1", "2"]})
+    out, ch = remove_duplicates(df, "exact")
+    assert len(out) == 2 and ch[0].rows_removed == 1
+    out, ch = remove_duplicates(df, "keep")
+    assert len(out) == 3 and ch[0].kind == "keep"
+
+
+def test_fill_numbers_median_marks_filled():
+    df = pd.DataFrame({"age": ["30", "", "40", "50"]})
+    out, _ = fill_numbers(df, "age", "median")
+    assert out.loc[1, "age"] == 40 and out["age_was_blank"].tolist() == [False, True, False, False]
+
+
+def test_fill_numbers_mean_zero_drop_keep():
+    df = pd.DataFrame({"x": ["10", "", "20"]})
+    assert fill_numbers(df, "x", "mean")[0].loc[1, "x"] == 15
+    assert fill_numbers(df, "x", "zero", mark=False)[0].loc[1, "x"] == 0
+    out, ch = fill_numbers(df, "x", "drop")
+    assert len(out) == 2 and ch[0].rows_removed == 1
+    out, ch = fill_numbers(df, "x", "keep")
+    assert out.loc[1, "x"] == "" and ch[0].kind == "keep"
+
+
+def test_fill_numbers_group_median():
+    df = pd.DataFrame({"g": ["a", "a", "a", "b", "b"], "x": ["1", "3", "", "10", ""]})
+    out, _ = fill_numbers(df, "x", "median", group_by="g")
+    assert out.loc[2, "x"] == 2 and out.loc[4, "x"] == 10
+
+
+def test_fill_numbers_similar():
+    df = pd.DataFrame({"a": [str(i) for i in range(10)], "b": [str(i * 2) for i in range(10)],
+                       "x": ["", "2", "4", "6", "8", "10", "12", "14", "16", "18"]})
+    out, ch = fill_numbers(df, "x", "similar")
+    assert 0 < float(out.loc[0, "x"]) < 18 and "similar" in ch[0].text
+
+
+def test_fill_numbers_review_never_invents_money():
+    df = pd.DataFrame({"amount": ["100", "", "300"]})
+    out, ch = fill_numbers(df, "amount", "review")
+    assert out.loc[1, "amount"] == "" and bool(out.loc[1, "_review"]) and ch[0].kind == "flag"
+
+
+def test_fill_numbers_lookup_from_plan_price():
+    df = pd.DataFrame({"plan": ["Basic", "Premium"], "fee": ["", "999"]})
+    out, _ = fill_numbers(df, "fee", "lookup", lookup=("plan", {"Basic": 199.0}))
+    assert out.loc[0, "fee"] == 199.0
+
+
+def test_fill_categories():
+    df = pd.DataFrame({"c": ["a", "a", "", "b"]})
+    assert fill_categories(df, "c", "frequent")[0].loc[2, "c"] == "a"
+    assert fill_categories(df, "c", "unknown")[0].loc[2, "c"] == "Unknown"
+    out, ch = fill_categories(df, "c", "drop")
+    assert len(out) == 3 and ch[0].rows_removed == 1
+
+
+def test_fill_dates_modes():
+    df = pd.DataFrame({"d": ["2026-05-01", "", "2026-05-03"]})
+    assert fill_dates(df, "d", "ffill")[0].loc[1, "d"] == "2026-05-01"
+    out, ch = fill_dates(df, "d", "drop")
+    assert len(out) == 2 and ch[0].rows_removed == 1
+
+
+def test_outliers_flag_keeps_values():
+    df = pd.DataFrame({"v": [str(x) for x in [10, 11, 12, 13, 500]]})
+    out, _ = handle_outliers(df, "v", "flag")
+    assert out["v_unusual"].tolist() == [False] * 4 + [True] and len(out) == 5
+
+
+def test_outliers_cap_and_drop():
+    df = pd.DataFrame({"v": [str(x) for x in [10, 11, 12, 13, 500]]})
+    out, _ = handle_outliers(df, "v", "cap")
+    assert float(out.loc[4, "v"]) < 500
+    out, ch = handle_outliers(df, "v", "drop")
+    assert len(out) == 4 and ch[0].rows_removed == 1
+
+
+def test_mostly_empty_respects_keep():
+    df = pd.DataFrame({"po": ["", "", "x"], "a": ["1", "2", "3"]})
+    assert "po" in drop_mostly_empty(df, 0.6, keep=["po"])[0].columns and "po" not in drop_mostly_empty(df, 0.6)[0].columns
+
+
+def test_trim_text_counts():
+    df = pd.DataFrame({"c": [" a  b ", "ok"]})
+    out, ch = trim_text(df)
+    assert out.loc[0, "c"] == "a b" and "1" in ch[0].text
+
+
+def test_spelling_groups_deterministic():
+    s = pd.Series(["Mumbai", "mumbai", "Mumbai ", "Mumbai", "Pune"])
+    g = suggest_spelling_groups(s)
+    assert g[0].canonical == "Mumbai" and set(g[0].variants) == {"mumbai", "Mumbai "} and g[0].cells == 4
+
+
+def test_spelling_fuzzy_and_apply():
+    s = pd.Series(["Bangalore"] * 3 + ["Bangalor"])
+    g = suggest_spelling_groups(s)
+    assert g[0].canonical == "Bangalore" and g[0].variants == ["Bangalor"]
+    out, ch = apply_spelling(pd.DataFrame({"c": list(s)}), "c", {"Bangalor": "Bangalore"})
+    assert set(out["c"]) == {"Bangalore"} and "1" in ch[0].text
+
+
+def test_fill_dates_leave_is_default_and_logged():
+    df = pd.DataFrame({"d": ["2026-05-01", ""]})
+    out, ch = fill_dates(df, "d")
+    assert out.loc[1, "d"] == "" and ch[0].kind == "keep"
+
+
+def test_inputs_not_mutated():
+    df = pd.DataFrame({"city": [" Pune "]}); trim_text(df)
+    assert df.loc[0, "city"] == " Pune "
