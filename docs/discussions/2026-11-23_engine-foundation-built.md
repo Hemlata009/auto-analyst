@@ -7,18 +7,18 @@ Plan 1 (10 tasks) is finished: the engine in `engine/` (package `aa_engine`). Ea
 checked by an independent reviewer; fix rounds followed where the reviewer found real problems.
 
 ## Beginner explanation
-1. We built the "kitchen" of the app: the part that takes a messy spreadsheet and tidies it.
+1. We built the "kitchen" of the app: the part that takes a messy sheet and tidies it.
 2. It opens the file, works out where the real table starts, and skips title lines.
-3. It looks at each column and guesses what it holds (dates, money, names, and so on).
-4. It fixes small mess: blanks written as "n/a", copied rows, spelling slips.
+3. It looks at each heading and guesses what kind of information sits under it (dates, money, names).
+4. It fixes small mess: blanks written as "n/a", lines that appear twice, spelling slips.
 5. It hides private details like emails, but keeps the same person with the same code.
 6. It writes down every change in plain words, so nothing happens in secret.
-7. Every task was built, then checked by a second pair of eyes. The checks found real slips, for example:
+7. Every step was built, then checked by a second pair of eyes. The checks found real slips, for example:
    - A shop called "Total Wine" was thrown away as if it were a "Total" line.
-   - A code like "u1" was read as a number.
-   - A column called "amount_paid" was mistaken for an ID.
-   - Values that could not be read were not reported.
-   - Private details were hidden before staff-email rows were left out.
+   - A code like "u1" was treated as an amount.
+   - A heading called "amount_paid" was mistaken for a code number.
+   - Entries that could not be understood were not mentioned.
+   - Private details were hidden before the staff-email lines were left out.
    - Survey answers were being filled in with the most common answer.
    All were fixed.
 8. Rule from you: use ready-made tools first, write our own only where nothing fits.

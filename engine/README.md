@@ -42,4 +42,6 @@ for stage, changes in result.changes.items():
     for c in changes: print(stage, "|", c.text)
 ```
 
+The sample generator lives in the tests folder, which is why the example adds it with the `sys.path` line.
+
 Settings can be saved and reused with `save_settings`, `load_settings` and `check_settings`.
