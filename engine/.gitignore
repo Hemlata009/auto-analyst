@@ -1,0 +1,4 @@
+.venv/
+tests/fixtures/out/
+__pycache__/
+*.egg-info/
