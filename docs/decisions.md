@@ -12,3 +12,5 @@
 | 2026-11-23 | Build approach B (Next.js + FastAPI + Python engine), engine first; add Streamlit UI later | [idea & research](discussions/2026-11-23_idea-research-and-design.md) |
 | 2026-11-23 | Build a throwaway clickable UI prototype before approving the design | [ui prototype](discussions/2026-11-23_ui-prototype.md) |
 | 2026-11-23 | Add 31 analyst requirements + edge-case list to scope; prototype v2 | [senior analyst review](discussions/2026-11-23_senior-analyst-review.md) |
+| 2026-11-23 | AI access: user's own API key + MCP server + no-AI mode; app owner pays nothing | [claude access](discussions/2026-11-23_claude-access-and-settings-reuse.md) |
+| 2026-11-23 | Settings file re-upload with mismatch check is in v1 | [claude access](discussions/2026-11-23_claude-access-and-settings-reuse.md) |

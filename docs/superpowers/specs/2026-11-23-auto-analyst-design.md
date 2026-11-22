@@ -92,7 +92,7 @@ large files matter more than full privacy.
    options panel per step → dashboard → downloads. Two modes:
    - **Quick mode:** run everything with defaults, go straight to the dashboard.
    - **Guided mode:** pause after each step to review and change choices.
-4. **AI layer** *(my call: Claude, provider kept swappable)*: turns the goal sentence
+4. **AI layer** (Claude, using the user's own API key or the user's own Claude via MCP, see 8.2): turns the goal sentence
    into a run config (validated against the dataset's columns before it is shown),
    and writes plain-English insight text from computed results.
 5. **Exports:** cleaned CSV/XLSX, PDF report (WeasyPrint), PPTX (python-pptx),
@@ -177,6 +177,36 @@ Tidy & format → Explore → Prepare columns → Analyse → (Running) → Dash
     "Before you share this" warnings, ask a follow-up question, data quality KPI, extra downloads
     (data quality report, Python notebook).
 12. **Everywhere:** Undo, Save progress (resume link, 24 hours), reset a step to recommended.
+
+## 8.2 How users connect their own Claude (decided 2026-11-23)
+
+The app never pays for AI. Each user brings their own Claude and is billed by Anthropic directly.
+
+1. **Their own API key (in the web app).** The user pastes an Anthropic API key in Settings. The backend calls the
+   Claude Messages API with that key, so usage is billed to the user's own Anthropic Console account.
+   - Key kept only for the session (encrypted in memory, deleted with the run after 24 hours); never logged,
+     never shown again; "Test key" button; "Remove key" button.
+   - Model default `claude-opus-5-5`; user can pick a cheaper model in Settings (their bill, their choice).
+   - Only summaries (column names, types, stats, up to 5 sample values) are sent; personal-data columns never.
+2. **MCP server (for Claude Code CLI, Claude Desktop, claude.ai custom connectors).** The engine is also published
+   as an MCP server. The user's own Claude does the talking and calls our tools; billing goes through the user's
+   own Claude plan or API account.
+   - Local mode: `pip install` + `claude mcp add`; runs on the user's computer over stdio, so files never leave it.
+   - Remote mode: hosted MCP endpoint (Streamable HTTP) for claude.ai / Desktop connectors.
+   - Tools (draft): `load_files`, `profile_data`, `get_options`, `set_options`, `run_step`, `get_step_report`,
+     `run_analysis`, `build_dashboard`, `export`, `apply_settings_file`.
+   - Tool results return summaries and change logs, not full data.
+3. **No Claude at all.** Lists mode works fully; insight text uses templates.
+
+Not used: logging in with a Claude Pro/Max subscription inside our own web app. That is not a supported
+path for third-party apps as far as we know (to be re-checked against Anthropic's terms before launch).
+Users with a subscription use the MCP route instead.
+
+## 8.3 Settings file re-upload (decided 2026-11-23)
+
+In v1 the user can upload a saved settings file together with a new data file. The app checks columns,
+shows a mismatch list (missing, renamed, new columns, changed types) and lets the user map or skip each one
+before running.
 
 ## 9. Left to the builder
 
