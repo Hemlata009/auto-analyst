@@ -18,6 +18,7 @@ dependencies = [
   "pydantic>=2",
   "PyYAML",
   "price-parser",
+  "pandera",
 ]
 
 [project.optional-dependencies]
