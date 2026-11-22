@@ -228,6 +228,32 @@ before running.
    SHAP) use a sample on very large files and say so.
 5. **Unusual / anomaly findings** are never silently "fixed"; they appear as findings and "Before you share this" warnings.
 
+## 8.6 v1 analysis guards and trust features (decided 2026-11-23)
+
+All 12 "must have" items from `docs/prototype-test-and-comparison.md` are in v1:
+
+1. **Incomplete last period (user rule).** The app finds the last date in the data (usually today or yesterday).
+   If the latest month is not complete, it analyses **up to that date** and compares like for like:
+   - default: **same days of the previous month** (1–20 May vs 1–20 April);
+   - choices: same days last year (only if the data has it), full previous month scaled per day, or full months only
+     (leave out the current month).
+   - Labels always say "month to date (1–20 May)". Same rule for weeks, quarters and financial years.
+2. Change vs normal noise: a change is called a finding only if it is bigger than normal ups and downs.
+3. Fair comparisons: per-day figures, same weekdays, festival/holiday notes (Indian calendar default).
+4. Metric definition shown on every number.
+5. Drill-through from any number or bar to the rows behind it.
+6. Targets / budget: typed or uploaded, actual vs target.
+7. Number display: lakh/crore (default for INR) or million; currency; decimals.
+8. Sensitive-column warning (gender, religion, caste, age, etc.) before using them to explain outcomes.
+9. Many-groups guard (false-discovery control) when scanning segments.
+10. AI text checked: every number in AI-written text must match a computed value, else the sentence is dropped.
+11. Clear messages for problem files (corrupt, empty, no date column, no number column).
+12. Sample datasets and a guided first run.
+
+Also from the test (P1–P7): every number recomputed from the run; a stage dependency graph marks later steps
+"needs re-run" when an earlier step changes; filters apply to every panel; grouped collapsible change log;
+every warning has an action button.
+
 ## 9. Left to the builder
 
 - Exact chart library (Plotly vs ECharts), styling, component library.

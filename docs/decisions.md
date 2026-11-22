@@ -16,3 +16,5 @@
 | 2026-11-23 | Settings file re-upload with mismatch check is in v1 | [claude access](discussions/2026-11-23_claude-access-and-settings-reuse.md) |
 | 2026-11-23 | Root-cause analysis handles totals and rates (mix vs real change) | [claude access](discussions/2026-11-23_claude-access-and-settings-reuse.md) |
 | 2026-11-23 | Prototype v2 tested (62/62 checks); 7 problems + 20 gaps listed; v1 scope pending | [prototype test](discussions/2026-11-23_prototype-test-and-comparison.md) |
+| 2026-11-23 | Partial period: analyse up to the last date; compare same days of previous period by default | [prototype test](discussions/2026-11-23_prototype-test-and-comparison.md) |
+| 2026-11-23 | All 12 must-have analysis guards are in v1 | [prototype test](discussions/2026-11-23_prototype-test-and-comparison.md) |

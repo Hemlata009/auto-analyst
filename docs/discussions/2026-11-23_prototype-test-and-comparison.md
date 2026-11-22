@@ -28,3 +28,8 @@ Pending user review: which of the 12 "must have" items go into v1, and whether t
 1. User picks which gaps go into v1.
 2. Optionally update prototype to v3.
 3. Approve design, write implementation plan.
+
+## Follow-up decision (user)
+- "If data is only up to 20 May, analyse till that date. Most of the time data is up to today/yesterday."
+  → Default: month-to-date compared with the same days of the previous month (1–20 May vs 1–20 April).
+- All 12 must-have items go into v1. Recorded in design doc section 8.6.
