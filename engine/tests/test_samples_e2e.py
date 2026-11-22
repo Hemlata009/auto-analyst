@@ -83,3 +83,14 @@ def test_survey_satisfaction_answers_keep_their_meaning(samples):   # C1
     assert set(after.index) == {"Satisfied", "Neutral", "Unsatisfied"}
     assert after["Satisfied"] >= before["satisfied"] - removed
     assert after["Unsatisfied"] <= before["unsatisfied"]
+
+
+def test_five_digit_salaries_stay_money_after_a_default_run(samples, tmp_path):   # C2
+    raw, _ = load_table(samples["hr"])
+    raw["salary"] = [str(30000 + (i * 137) % 40000) for i in range(len(raw))]
+    p = tmp_path / "hr.csv"
+    raw.to_csv(p, index=False)
+    cfg = default_config(profile_table(raw), load_pack("hr"), raw, inspect_file(p))
+    assert cfg.roles["salary"] == "number"
+    r = run_pipeline([p], cfg, TODAY)
+    assert pd.api.types.is_float_dtype(r.df["salary"]) and r.df["salary"].min() >= 30000

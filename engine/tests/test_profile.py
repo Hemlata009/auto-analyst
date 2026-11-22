@@ -55,3 +55,22 @@ def test_label_headers_variants():
     vals = [str(100001 + i * 7) for i in range(20)]
     for h in ["orderid", "pincode", "postcode", "order_id", "zip_code"]:
         assert _role(vals, h) == "label"
+
+
+def test_five_digit_money_is_not_a_date():   # C2
+    salaries = ["45000", "52000", "61000", "38000", "47500", "70000", "29000", "55000"]
+    assert _role(salaries, "salary") == "number"
+    assert _role(["25000", "31000", "27999", "40250"] * 3, "order_value") == "number"
+    assert _role(salaries, "col") == "number"
+
+
+def test_excel_day_numbers_are_dates_with_date_header_or_other_dates():   # C2
+    serials = ["46146", "46147", "46150", "46200", "46210", "46220"]
+    assert _role(serials, "order_date") == "date"
+    assert _role(serials, "opened_at") == "date"
+    assert _role(serials + ["2026-05-04", "2026-05-09"], "col") == "date"
+
+
+def test_sales_order_date_with_serials_is_still_date(samples):   # C2
+    df, _ = load_table(samples["sales"]); p = profile_table(df)
+    assert p.columns["order_date"].role_guess == "date" and p.columns["order_value"].role_guess == "number"

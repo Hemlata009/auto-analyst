@@ -23,6 +23,8 @@ _SENSITIVE_HEADER = re.compile(
 _LABEL_HEADER = re.compile(
     r"((^|[_\s-])(id|no|number|code)$)|"
     r"((order|user|cust|customer|emp|employee|txn|invoice|ticket|pin|zip|post|product|sku|item|account)(id|no|code)$)")
+# Headers that say "this is a date or time": only then may a column of bare Excel day numbers be a date.
+_DATE_HEADER = re.compile(r"(date|dob|timestamp)|((^|[_\s-])(day|time|at|on|when)([_\s-]|$))")
 _PLAIN_NUMBER = re.compile(r"^[-+]?\d+(\.\d+)?$")
 _SERIAL = re.compile(r"^\d{5}$")
 _LEADING_ZERO = re.compile(r"^0\d+$")
@@ -71,6 +73,21 @@ def _is_personal_value(v: str) -> bool:
     return bool(_EMAIL.match(v) or _PHONE.match(phone) or _PAN.match(v))
 
 
+def _looks_like_dates(name: str, nb: pd.Series) -> bool:
+    """Date-likeness without trusting bare 5-digit numbers: 45000 is a salary far more often than a
+    day count. Excel day numbers count as dates only if the header looks like a date, or other
+    date styles appear in the same column."""
+    n = len(nb)
+    bad_plain = parse_date_series(nb, allow_excel_serial=False)[1]
+    if bad_plain / n <= 0.2:
+        return True
+    bad_all = parse_date_series(nb)[1]
+    if bad_all / n > 0.2:
+        return False
+    other_dates = n - bad_plain
+    return bool(_DATE_HEADER.search(str(name).lower())) or other_dates >= max(1, 0.05 * n)
+
+
 def _guess_role(name: str, nb: pd.Series) -> Role:
     h = _header(name)
     if _PERSONAL_HEADER.search(h) or _PERSON_NAME_HEADER.fullmatch(h) or (len(nb) and _share(nb, _is_personal_value) >= 0.6):
@@ -79,7 +96,7 @@ def _guess_role(name: str, nb: pd.Series) -> Role:
         return "sensitive"
     if len(nb) == 0:
         return "category"
-    is_date = (parse_date_series(nb)[1] / len(nb)) <= 0.2
+    is_date = _looks_like_dates(name, nb)
     is_num = (parse_number_series(nb)[1] / len(nb)) <= 0.2
     # Unique ratio only marks IDs among plain text; numbers and dates are naturally near-unique.
     unique_text = nb.nunique() / len(nb) >= 0.9 and not is_date and not is_num
