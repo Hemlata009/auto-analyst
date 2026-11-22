@@ -16,6 +16,7 @@ dependencies = [
   "rapidfuzz",
   "pydantic>=2",
   "PyYAML",
+  "price-parser",
 ]
 
 [project.optional-dependencies]
