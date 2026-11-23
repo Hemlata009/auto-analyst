@@ -9,6 +9,7 @@ sensible defaults, so anyone can use it.
 
 **Status:** engine foundation complete and working (Plan 1 of 6, 217 tests passing; tests run automatically on every push). Next: Plan 2 (analysis engine). Prototype v3: prototype/ui-prototype.html
 
+- Progress so far: [docs/progress.md](docs/progress.md)
 - Requirements review: [docs/requirements-review.md](docs/requirements-review.md)
 
 - Design: [docs/superpowers/specs/2026-11-23-auto-analyst-design.md](docs/superpowers/specs/2026-11-23-auto-analyst-design.md)
